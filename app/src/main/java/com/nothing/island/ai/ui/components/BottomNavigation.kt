@@ -58,7 +58,7 @@ fun NothingBottomNavigation(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         // Floating Translucent Glass Pill Container
@@ -72,14 +72,15 @@ fun NothingBottomNavigation(
                     color = Color(0x38FFFFFF), // Specular liquid glass rim
                     shape = pillShape
                 )
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .padding(horizontal = 6.dp, vertical = 5.dp)
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IslandDestination.bottomNavDestinations.forEach { destination ->
                     val isSelected = when (destination) {
+                        is IslandDestination.Dialer -> currentDestination.route == IslandDestination.Dialer.route
                         is IslandDestination.Home -> currentDestination.route == IslandDestination.Home.route
                         is IslandDestination.Style -> currentDestination.route == IslandDestination.Style.route ||
                                 currentDestination.route == IslandDestination.ThemeStudio.route ||
@@ -111,6 +112,7 @@ fun NothingBottomNavigation(
                     )
 
                     val tabGlyph = when (destination) {
+                        is IslandDestination.Dialer -> "☎"
                         is IslandDestination.Home -> "●"
                         is IslandDestination.Style -> "✦"
                         is IslandDestination.Alerts -> "⚡"
@@ -132,7 +134,7 @@ fun NothingBottomNavigation(
                                     onDestinationSelected(destination)
                                 }
                             }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Row(

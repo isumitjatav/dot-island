@@ -15,11 +15,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +53,7 @@ import com.nothing.island.ai.ui.screens.GeometryStudioScreen
 import com.nothing.island.ai.ui.screens.GestureStudioScreen
 import com.nothing.island.ai.ui.screens.HomeScreen
 import com.nothing.island.ai.ui.screens.MusicStudioScreen
+import com.nothing.island.ai.ui.screens.PhoneDialerScreen
 import com.nothing.island.ai.ui.screens.StyleScreen
 import com.nothing.island.ai.ui.theme.IslandSignatureTheme
 import com.nothing.island.ai.ui.theme.LocalIslandTheme
@@ -64,6 +67,14 @@ import com.nothing.island.ai.ui.theme.NothingTokens
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+
+    companion object {
+        const val EXTRA_DESTINATION = "extra_destination"
+        const val EXTRA_DIAL_NUMBER = "extra_dial_number"
+    }
+
+    private val pendingDestinationState = mutableStateOf<IslandDestination>(IslandDestination.Home)
+    private val pendingDialNumberState = mutableStateOf<String?>(null)
 
     private val hasOverlayPermissionState = mutableStateOf(false)
     private val isServiceRunningState = mutableStateOf(false)
@@ -143,7 +154,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize(),
                         color = NothingTokens.NothingBlack
                     ) {
-                        val currentDestination = remember { mutableStateOf<IslandDestination>(IslandDestination.Home) }
+                        val currentDestination = remember { pendingDestinationState }
                         val geometry = remember { CutoutDetector.detectCutout(context) }
                         val onboardingCompleted by preferencesRepo.onboardingCompleted.collectAsState()
                         val reopenOnboarding = remember { mutableStateOf(false) }
@@ -274,16 +285,20 @@ class MainActivity : ComponentActivity() {
                                     is IslandDestination.Notifications -> {
                                         NotificationStudioScreen()
                                     }
-                                    is IslandDestination.Settings -> {
-                                        SettingsScreen(
-                                            geometry = geometry,
+                                    is IslandDestination.Dialer -> {
+                                        PhoneDialerScreen(
+                                            initialNumber = pendingDialNumberState.value,
                                             onNavigateBack = {
+                                                pendingDialNumberState.value = null
                                                 currentDestination.value = IslandDestination.Home
-                                            },
-                                            onReopenOnboarding = {
-                                                reopenOnboarding.value = true
                                             }
                                         )
+                                    }
+                                    is IslandDestination.Settings -> {
+                                        androidx.compose.runtime.LaunchedEffect(Unit) {
+                                            currentDestination.value = IslandDestination.Home
+                                            showSettingsSheet.value = true
+                                        }
                                     }
                                     is IslandDestination.Music -> {
                                         MusicStudioScreen()
@@ -360,6 +375,7 @@ class MainActivity : ComponentActivity() {
                                 onDismissRequest = { showSettingsSheet.value = false },
                                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                                 containerColor = Color(0xFF141414),
+                                contentWindowInsets = { WindowInsets.statusBars },
                                 dragHandle = {
                                     Box(
                                         modifier = Modifier
@@ -399,6 +415,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        val destRoute = intent?.getStringExtra(EXTRA_DESTINATION)
+        if (destRoute == IslandDestination.Dialer.route) {
+            val num = intent.getStringExtra(EXTRA_DIAL_NUMBER)
+            pendingDestinationState.value = IslandDestination.Dialer
+            pendingDialNumberState.value = num
+        }
+
         val previewModeExtra = intent?.getStringExtra("set_preview_mode")
         if (previewModeExtra != null) {
             try {

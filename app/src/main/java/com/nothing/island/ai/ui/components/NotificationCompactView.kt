@@ -1,5 +1,8 @@
 package com.nothing.island.ai.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,13 +21,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,6 +44,10 @@ import com.nothing.island.ai.NothingWhite
 import com.nothing.island.ai.engine.DownloadProgressState
 import com.nothing.island.ai.engine.IslandEvent
 import com.nothing.island.ai.islandProgressBorder
+import com.nothing.island.ai.ui.theme.NothingPrimaryAccent
+import com.nothing.island.ai.ui.theme.NothingSuccess
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * NotificationCompactView
@@ -79,9 +91,13 @@ fun NotificationCompactView(
         else -> theme.borderColor
     }
 
+    val hasOtp = !event.extractedOtpCode.isNullOrBlank()
+    val pillWidth = if (hasOtp) 248.dp else 200.dp
+    val rightWingWidth = if (hasOtp) 121.dp else 73.dp
+
     Box(
         modifier = modifier
-            .width(200.dp)
+            .width(pillWidth)
             .height(36.dp)
             .clip(pillShape)
             .background(theme.pillBackgroundColor)
@@ -143,25 +159,68 @@ fun NotificationCompactView(
             // 2. Centered Punch-Hole Clearance Zone: 54dp
             Spacer(modifier = Modifier.width(54.dp))
 
-            // 3. Right Wing: 73dp (Sender / Title / Percentage Truncated)
+            // 3. Right Wing: 73dp standard, or 121dp with OTP Copy Chip
             Box(
                 modifier = Modifier
-                    .width(73.dp)
+                    .width(rightWingWidth)
                     .fillMaxHeight()
-                    .padding(end = 12.dp),
+                    .padding(end = 8.dp),
                 contentAlignment = Alignment.CenterEnd
             ) {
-                Text(
-                    text = rightWingText,
-                    color = theme.textColorPrimary,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    fontFamily = theme.bodyFont,
-                    fontWeight = theme.bodyFontWeight,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (hasOtp) {
+                    var isCopied by remember { mutableStateOf(false) }
+                    val coroutineScope = rememberCoroutineScope()
+                    val context = LocalContext.current
+                    val haptic = LocalHapticFeedback.current
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isCopied) NothingSuccess.copy(alpha = 0.25f) else NothingPrimaryAccent)
+                            .border(
+                                1.dp,
+                                if (isCopied) NothingSuccess else NothingPrimaryAccent,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .clickable {
+                                if (!isCopied) {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    val clip = ClipData.newPlainText("OTP Code", event.extractedOtpCode)
+                                    clipboard?.setPrimaryClip(clip)
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    isCopied = true
+                                    coroutineScope.launch {
+                                        delay(700)
+                                        onSwipeDismiss?.invoke()
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isCopied) "Copied ✓" else "Copy Code (${event.extractedOtpCode})",
+                            color = if (isCopied) NothingSuccess else Color.White,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                } else {
+                    Text(
+                        text = rightWingText,
+                        color = theme.textColorPrimary,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        fontFamily = theme.bodyFont,
+                        fontWeight = theme.bodyFontWeight,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

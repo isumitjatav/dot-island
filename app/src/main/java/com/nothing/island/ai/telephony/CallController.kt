@@ -3,6 +3,7 @@ package com.nothing.island.ai.telephony
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -33,6 +34,9 @@ object CallController {
 
     private val _isRecording = MutableStateFlow(false)
     val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
+
+    private val _telecomState = MutableStateFlow(InCallTelecomState.IDLE)
+    val telecomState: StateFlow<InCallTelecomState> = _telecomState.asStateFlow()
 
     @Volatile
     private var audioDeviceListenerRegistered = false
@@ -77,11 +81,24 @@ object CallController {
         }
     }
 
+    fun syncFromInCallService(speaker: Boolean, muted: Boolean) {
+        _isSpeakerOn.value = speaker
+        _isMuted.value = muted
+    }
+
+    fun syncTelecomState(state: InCallTelecomState) {
+        _telecomState.value = state
+        _isMuted.value = state.isMuted
+        _isSpeakerOn.value = state.isSpeakerOn
+        _isOnHold.value = state.isOnHold
+    }
+
     fun resetCallStates() {
         _isSpeakerOn.value = false
         _isMuted.value = false
         _isOnHold.value = false
         _isRecording.value = false
+        _telecomState.value = InCallTelecomState.IDLE
     }
 
     fun canControlCalls(context: Context): Boolean =
@@ -171,19 +188,27 @@ object CallController {
     }
 
     fun toggleSpeaker(context: Context): Boolean {
+        // 1. Prefer native InCallService when holding ROLE_DIALER
+        IslandInCallService.instance?.let { inCall ->
+            if (inCall.hasActiveCalls()) {
+                val next = inCall.toggleSpeaker()
+                _isSpeakerOn.value = next
+                return next
+            }
+        }
+
         ensureAudioDeviceListener(context)
         val currentlyOn = isSpeakerOn(context)
         val turningOn = computeNextSpeakerState(currentlyOn)
 
-        // 1. Prefer Dialer Notification.Action PendingIntent first so Telecom / Google Dialer
-        // switches real cellular audio routing natively without overlay restrictions.
+        // 2. Prefer Dialer Notification.Action PendingIntent
         if (CallActionRegistry.toggleSpeaker(context)) {
             _isSpeakerOn.value = turningOn
             Log.d(TAG, "Speaker toggled via Dialer PendingIntent -> optimistic $turningOn")
             return turningOn
         }
 
-        // 2. Fallback to AudioManager when no Dialer Speaker PendingIntent is exposed (e.g. VoIP apps).
+        // 3. Fallback to AudioManager when no Dialer Speaker PendingIntent is exposed (e.g. VoIP apps).
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return currentlyOn
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -224,6 +249,15 @@ object CallController {
     }
 
     fun toggleMute(context: Context): Boolean {
+        // 1. Prefer native InCallService when holding ROLE_DIALER
+        IslandInCallService.instance?.let { inCall ->
+            if (inCall.hasActiveCalls()) {
+                val next = inCall.toggleMute()
+                _isMuted.value = next
+                return next
+            }
+        }
+
         val nextMuted = !_isMuted.value
         if (CallActionRegistry.toggleMute(context)) {
             _isMuted.value = nextMuted
@@ -245,6 +279,15 @@ object CallController {
     }
 
     fun toggleHold(context: Context): Boolean {
+        // 1. Prefer native InCallService when holding ROLE_DIALER
+        IslandInCallService.instance?.let { inCall ->
+            if (inCall.hasActiveCalls()) {
+                val next = inCall.toggleHold()
+                _isOnHold.value = next
+                return next
+            }
+        }
+
         val nextHold = !_isOnHold.value
         if (CallActionRegistry.toggleHold(context)) {
             _isOnHold.value = nextHold
@@ -254,6 +297,41 @@ object CallController {
         Log.w(TAG, "No Dialer Hold PendingIntent available; opening active call screen")
         openInCallScreen(context)
         return _isOnHold.value
+    }
+
+    fun playDtmfTone(digit: Char) {
+        IslandInCallService.instance?.playDtmfTone(digit)
+    }
+
+    fun stopDtmfTone() {
+        IslandInCallService.instance?.stopDtmfTone()
+    }
+
+    fun swapCalls(): Boolean {
+        return IslandInCallService.instance?.swapCalls() == true
+    }
+
+    fun mergeCalls(): Boolean {
+        return IslandInCallService.instance?.mergeCalls() == true
+    }
+
+    fun requestVideoUpgrade(context: Context): Boolean {
+        return IslandInCallService.instance?.requestVideoUpgrade(context) == true
+    }
+
+    fun addCall(context: Context) {
+        val intent = Intent(context, com.nothing.island.ai.MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            putExtra(com.nothing.island.ai.MainActivity.EXTRA_DESTINATION, com.nothing.island.ai.navigation.IslandDestination.Dialer.route)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        context.startActivity(intent)
+        // If primary call is active, hold it so user can dial second call
+        IslandInCallService.instance?.primaryCall?.let {
+            if (it.state == android.telecom.Call.STATE_ACTIVE) {
+                it.hold()
+            }
+        }
     }
 
     fun toggleRecord(context: Context): Boolean {

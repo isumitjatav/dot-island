@@ -232,6 +232,13 @@ class NotificationFilter(
         val isPrivateOnLockscreen = isKeyguardLocked && (preferences.hideSensitiveContent || raw.visibility == Notification.VISIBILITY_PRIVATE)
         val appDisplayName = raw.appLabel ?: pkg
 
+        // Local regex OTP code detector (respecting hideSensitiveContent on locked screens)
+        val extractedOtp = if (isPrivateOnLockscreen || preferences.previewMode == NotificationPreviewMode.APP_ONLY) {
+            null
+        } else {
+            OtpDetector.extractOtp(text = raw.text, title = raw.title)
+        }
+
         // Ensure sensitive content cannot leak through alternate preview modes
         val (finalTitle, finalText, finalSubText) = when {
             isPrivateOnLockscreen -> {
@@ -277,7 +284,8 @@ class NotificationFilter(
             maxProgress = raw.maxProgress,
             isIndeterminate = raw.isIndeterminate,
             hasProgress = raw.hasProgress,
-            progressState = raw.progressState
+            progressState = raw.progressState,
+            extractedOtpCode = extractedOtp
         )
     }
 

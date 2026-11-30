@@ -36,17 +36,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.CallMerge
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SwapCalls
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -301,6 +308,7 @@ fun CallExpandedView(
     onDecline: () -> Unit,
     onToggleSpeaker: (() -> Unit)? = null,
     isSpeakerOn: Boolean = false,
+    audioRouteLabel: String = if (isSpeakerOn) "SPEAKER" else "EARPIECE",
     modifier: Modifier = Modifier,
     isCameraCutoutEnabled: Boolean = false,
     isMuted: Boolean = false,
@@ -310,6 +318,14 @@ fun CallExpandedView(
     isRecording: Boolean = false,
     onToggleRecord: (() -> Unit)? = null,
     onOpenDialerScreen: (() -> Unit)? = null,
+    onAddCall: (() -> Unit)? = null,
+    onSwapCalls: (() -> Unit)? = null,
+    onMergeCalls: (() -> Unit)? = null,
+    onRequestVideo: (() -> Unit)? = null,
+    onExpandFullScreen: (() -> Unit)? = null,
+    hasSecondCall: Boolean = false,
+    canMerge: Boolean = false,
+    canVideoCall: Boolean = false,
     controlsExpanded: Boolean? = null,
     onToggleControlsExpanded: (() -> Unit)? = null,
     numpadExpanded: Boolean? = null,
@@ -556,6 +572,29 @@ fun CallExpandedView(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (!isEnded) {
+                        // Expand Full Screen Button
+                        if (onExpandFullScreen != null) {
+                            Box(
+                                modifier = Modifier
+                                    .requiredSize(34.dp)
+                                    .clip(CircleShape)
+                                    .background(controlSurface)
+                                    .border(1.dp, controlBorder, CircleShape)
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onExpandFullScreen()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.OpenInFull,
+                                    contentDescription = "Expand Full Screen",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
                         Box(
                             modifier = Modifier
                                 .requiredSize(34.dp)
@@ -613,7 +652,7 @@ fun CallExpandedView(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                    } else if (!isEnded) {
+                    } else if (!isEnded && !effectiveControlsExpanded) {
                         Box(
                             modifier = Modifier
                                 .requiredSize(42.dp)
@@ -634,7 +673,7 @@ fun CallExpandedView(
             }
         }
 
-        // Expandable Primary Action Grid: Mute, Speaker, Hold, Numpad, Record
+        // Expandable 2x3 Primary Action Grid + DTMF Numpad + Wide Red End Call Button
         AnimatedVisibility(
             visible = effectiveControlsExpanded,
             enter = expandVertically(spring(dampingRatio = 0.8f, stiffness = 420f)) + fadeIn(tween(150)),
@@ -645,74 +684,109 @@ fun CallExpandedView(
                     .fillMaxWidth()
                     .padding(top = 12.dp)
             ) {
-                Row(
+                // 2x3 Nothing Dot-Matrix Control Grid
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    InCallDotMatrixPill(
-                        label = if (isMuted) "UNMUTE" else "MUTE",
-                        icon = if (isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                        isActive = isMuted,
-                        accentColor = declineRed,
-                        surfaceColor = controlSurface,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleMute?.invoke()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    InCallDotMatrixPill(
-                        label = "SPEAKER",
-                        icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                        isActive = isSpeakerOn,
-                        accentColor = declineRed,
-                        surfaceColor = controlSurface,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleSpeaker?.invoke()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    InCallDotMatrixPill(
-                        label = if (isOnHold) "RESUME" else "HOLD",
-                        icon = if (isOnHold) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                        isActive = isOnHold,
-                        accentColor = declineRed,
-                        surfaceColor = controlSurface,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleHold?.invoke()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    InCallDotMatrixPill(
-                        label = "KEYPAD",
-                        icon = Icons.Rounded.Dialpad,
-                        isActive = effectiveNumpadExpanded,
-                        accentColor = declineRed,
-                        surfaceColor = controlSurface,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            if (onToggleNumpadExpanded != null) {
-                                onToggleNumpadExpanded()
-                            } else {
-                                localUiState = localUiState.toggleNumpad()
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    InCallDotMatrixPill(
-                        label = if (isRecording) "REC ON" else "RECORD",
-                        icon = Icons.Rounded.FiberManualRecord,
-                        isActive = isRecording,
-                        accentColor = declineRed,
-                        surfaceColor = controlSurface,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleRecord?.invoke()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
+                    // Row 1: Mute, Keypad, Speaker/Audio
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        InCallDotMatrixPill(
+                            label = if (isMuted) "UNMUTE" else "MUTE",
+                            icon = if (isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                            isActive = isMuted,
+                            accentColor = declineRed,
+                            surfaceColor = controlSurface,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleMute?.invoke()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        InCallDotMatrixPill(
+                            label = "KEYPAD",
+                            icon = Icons.Rounded.Dialpad,
+                            isActive = effectiveNumpadExpanded,
+                            accentColor = declineRed,
+                            surfaceColor = controlSurface,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (onToggleNumpadExpanded != null) {
+                                    onToggleNumpadExpanded()
+                                } else {
+                                    localUiState = localUiState.toggleNumpad()
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        val audioIcon = when (audioRouteLabel) {
+                            "BLUETOOTH" -> Icons.Rounded.BluetoothAudio
+                            "SPEAKER" -> Icons.AutoMirrored.Rounded.VolumeUp
+                            else -> Icons.Rounded.PhoneInTalk
+                        }
+                        InCallDotMatrixPill(
+                            label = audioRouteLabel,
+                            icon = audioIcon,
+                            isActive = isSpeakerOn || audioRouteLabel == "BLUETOOTH",
+                            accentColor = declineRed,
+                            surfaceColor = controlSurface,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleSpeaker?.invoke()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    // Row 2: Add Call / Swap, Hold / Merge, Video
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val addCallLabel = if (hasSecondCall) "SWAP" else "ADD CALL"
+                        val addCallIcon = if (hasSecondCall) Icons.Rounded.SwapCalls else Icons.Rounded.PersonAdd
+                        InCallDotMatrixPill(
+                            label = addCallLabel,
+                            icon = addCallIcon,
+                            isActive = hasSecondCall,
+                            accentColor = declineRed,
+                            surfaceColor = controlSurface,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (hasSecondCall) onSwapCalls?.invoke() else onAddCall?.invoke()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        val holdLabel = if (canMerge && hasSecondCall) "MERGE" else if (isOnHold) "RESUME" else "HOLD"
+                        val holdIcon = if (canMerge && hasSecondCall) Icons.Rounded.CallMerge else if (isOnHold) Icons.Rounded.PlayArrow else Icons.Rounded.Pause
+                        InCallDotMatrixPill(
+                            label = holdLabel,
+                            icon = holdIcon,
+                            isActive = isOnHold,
+                            accentColor = declineRed,
+                            surfaceColor = controlSurface,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (canMerge && hasSecondCall) onMergeCalls?.invoke() else onToggleHold?.invoke()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        InCallDotMatrixPill(
+                            label = "VIDEO",
+                            icon = Icons.Rounded.Videocam,
+                            isActive = false,
+                            accentColor = declineRed,
+                            surfaceColor = controlSurface,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onRequestVideo?.invoke()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
 
                 // Inline 3x4 DTMF Numpad (1-9, *, 0, #) + Monospace Readout & Backspace
@@ -811,6 +885,7 @@ fun CallExpandedView(
                                             .clickable {
                                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 localUiState = localUiState.appendDtmfDigit(digit)
+                                                com.nothing.island.ai.telephony.CallController.playDtmfTone(digit)
                                                 runCatching {
                                                     toneGenerator?.startTone(dtmfToneForChar(digit), 140)
                                                 }
@@ -827,6 +902,43 @@ fun CallExpandedView(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Wide Red End Call Pill
+                if (!isEnded) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(declineRed)
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onDecline()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CallEnd,
+                                contentDescription = "End Call",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "END CALL",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            )
                         }
                     }
                 }

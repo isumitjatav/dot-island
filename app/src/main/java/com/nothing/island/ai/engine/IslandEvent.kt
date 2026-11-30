@@ -206,7 +206,8 @@ sealed interface IslandEvent {
         val maxProgress: Int = 0,
         val isIndeterminate: Boolean = false,
         val hasProgress: Boolean = false,
-        val progressState: DownloadProgressState = DownloadProgressState.NONE
+        val progressState: DownloadProgressState = DownloadProgressState.NONE,
+        val extractedOtpCode: String? = null
     ) : IslandEvent
 
     data class NotificationDismissed(
@@ -317,7 +318,9 @@ sealed interface IslandEvent {
         val durationSeconds: Long = 0L,
         val isDialing: Boolean = false,
         val connectedAtMs: Long = 0L,
-        val contactPhoto: android.graphics.Bitmap? = null
+        val contactPhoto: android.graphics.Bitmap? = null,
+        val isSpeakerOn: Boolean = false,
+        val isMuted: Boolean = false
     ) : IslandEvent
 
     data class CallEnded(

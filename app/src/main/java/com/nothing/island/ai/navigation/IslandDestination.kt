@@ -31,13 +31,14 @@ sealed class IslandDestination(
     data object PeripheralsStudio : IslandDestination("studio_peripherals", "PERIPHERALS & SYSTEM", "DEVICES")
     data object GeometryStudio : IslandDestination("studio_geometry", "GEOMETRY CALIBRATION", "CALIBRATE")
     data object CallStudio : IslandDestination("studio_call", "CALL STUDIO", "CALL")
+    data object Dialer : IslandDestination("dialer", "PHONE & CONTACTS", "PHONE")
 
     companion object {
         /**
-         * The 3 primary floating pill navigation destinations: Home, Style, Alerts.
+         * The 4 primary floating pill navigation destinations: Phone, Home, Style, Alerts.
          */
         val bottomNavDestinations: List<IslandDestination>
-            get() = listOf(Home, Style, Alerts)
+            get() = listOf(Dialer, Home, Style, Alerts)
 
         /**
          * Sub-studios accessible from the Studios Hub screen.

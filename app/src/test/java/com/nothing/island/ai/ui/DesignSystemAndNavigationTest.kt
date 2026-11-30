@@ -43,12 +43,14 @@ class DesignSystemAndNavigationTest {
     @Test
     fun testPrimaryBottomNavDestinations() {
         val destinations = IslandDestination.bottomNavDestinations
-        assertEquals(3, destinations.size)
+        assertEquals(4, destinations.size)
 
-        assertEquals(IslandDestination.Home, destinations[0])
-        assertEquals(IslandDestination.Style, destinations[1])
-        assertEquals(IslandDestination.Alerts, destinations[2])
+        assertEquals(IslandDestination.Dialer, destinations[0])
+        assertEquals(IslandDestination.Home, destinations[1])
+        assertEquals(IslandDestination.Style, destinations[2])
+        assertEquals(IslandDestination.Alerts, destinations[3])
 
+        assertEquals("dialer", IslandDestination.Dialer.route)
         assertEquals("home", IslandDestination.Home.route)
         assertEquals("style", IslandDestination.Style.route)
         assertEquals("alerts", IslandDestination.Alerts.route)

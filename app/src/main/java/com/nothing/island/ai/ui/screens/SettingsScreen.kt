@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -44,7 +45,9 @@ import com.nothing.island.ai.CutoutGeometry
 import com.nothing.island.ai.OverlayPermissionManager
 import com.nothing.island.ai.data.IslandPreferencesRepository
 import com.nothing.island.ai.notifications.IslandNotificationListenerService
+import com.nothing.island.ai.ui.components.DefaultDialerRoleRow
 import com.nothing.island.ai.ui.components.IslandCard
+import com.nothing.island.ai.ui.components.ShizukuAutoSilenceCard
 import com.nothing.island.ai.ui.components.NothingSwitch
 import com.nothing.island.ai.ui.components.ProminentDisclosureDialog
 import com.nothing.island.ai.ui.components.ProminentDisclosureType
@@ -127,6 +130,7 @@ fun SettingsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(NothingPrimaryBackground)
+            .statusBarsPadding()
             .verticalScroll(scrollState)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -235,7 +239,37 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // 2. DISPLAY & TOUCH BEHAVIOUR
+        // 2. PHONE CALLS & DIALER
+        SectionHeader(
+            title = "PHONE CALLS",
+            badgeText = "DIALER",
+            badgeColor = NothingPrimaryAccent
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+
+        IslandCard {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                DefaultDialerRoleRow()
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        // 3. AUTO-SILENCE SYSTEM POP-UPS (OPTIONAL)
+        SectionHeader(
+            title = "AUTO-SILENCE POP-UPS",
+            badgeText = "OPTIONAL",
+            badgeColor = NothingSuccess
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+
+        IslandCard {
+            ShizukuAutoSilenceCard(initiallyExpanded = true)
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        // 4. DISPLAY & TOUCH BEHAVIOUR
         SectionHeader(
             title = "DISPLAY & TOUCH",
             badgeText = "EXPERIENCE",
@@ -410,7 +444,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Dot Island v1.2.0",
+                        text = "Dot Island v1.3.0",
                         color = NothingPrimaryText,
                         fontSize = 14.sp,
                         fontFamily = FontFamily.Monospace,

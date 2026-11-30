@@ -53,12 +53,13 @@ class PlayComplianceAndOnboardingUnitTest {
     }
 
     @Test
-    fun testLiquidGlassThreeTabNavigation() {
+    fun testLiquidGlassFourTabNavigation() {
         val tabs = com.nothing.island.ai.navigation.IslandDestination.bottomNavDestinations
-        assertEquals(3, tabs.size)
-        assertEquals(com.nothing.island.ai.navigation.IslandDestination.Home, tabs[0])
-        assertEquals(com.nothing.island.ai.navigation.IslandDestination.Style, tabs[1])
-        assertEquals(com.nothing.island.ai.navigation.IslandDestination.Alerts, tabs[2])
+        assertEquals(4, tabs.size)
+        assertEquals(com.nothing.island.ai.navigation.IslandDestination.Dialer, tabs[0])
+        assertEquals(com.nothing.island.ai.navigation.IslandDestination.Home, tabs[1])
+        assertEquals(com.nothing.island.ai.navigation.IslandDestination.Style, tabs[2])
+        assertEquals(com.nothing.island.ai.navigation.IslandDestination.Alerts, tabs[3])
     }
 
     @Test

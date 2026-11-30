@@ -381,6 +381,7 @@ fun IslandOverlayView(
     val isMuted by com.nothing.island.ai.telephony.CallController.isMuted.collectAsState()
     val isOnHold by com.nothing.island.ai.telephony.CallController.isOnHold.collectAsState()
     val isRecording by com.nothing.island.ai.telephony.CallController.isRecording.collectAsState()
+    val telecomState by com.nothing.island.ai.telephony.CallController.telecomState.collectAsState()
 
     val activeCallIdentity = when (activeEvent) {
         is IslandEvent.IncomingCallRinging -> activeEvent.callId
@@ -514,8 +515,8 @@ fun IslandOverlayView(
                 val mascotRowBoost = if (preferences.mascotEnabled && activeEvent !is IslandEvent.CallEnded) 14 else 0
                 val desiredCallHeight = when {
                     activeEvent is IslandEvent.CallEnded || !callControlsExpanded -> 78 + baseCutoutOffset + mascotRowBoost
-                    callNumpadExpanded -> 388 + baseCutoutOffset + mascotRowBoost
-                    else -> 150 + baseCutoutOffset + mascotRowBoost
+                    callNumpadExpanded -> 418 + baseCutoutOffset + mascotRowBoost
+                    else -> 228 + baseCutoutOffset + mascotRowBoost
                 }
                 targetWidth = 344.dp
                 targetHeight = desiredCallHeight.dp
@@ -570,7 +571,7 @@ fun IslandOverlayView(
                 targetCornerRadius = (preferences.compactHeightDp / 2f).dp
             }
             activeNotification != null || isBatteryActive -> {
-                targetWidth = 200.dp
+                targetWidth = if (activeNotification?.extractedOtpCode != null) 248.dp else 200.dp
                 targetHeight = preferences.compactHeightDp.dp
                 targetCornerRadius = (preferences.compactHeightDp / 2f).dp
             }
@@ -843,14 +844,17 @@ fun IslandOverlayView(
                                 initialScale = 0.93f,
                                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f),
                                 animationSpec = spring(
-                                    dampingRatio = 0.82f,
-                                    stiffness = 480f
+                                    dampingRatio = 0.72f,
+                                    stiffness = 380f
                                 )
                             )).togetherWith(
                                 fadeOut(animationSpec = tween(100)) + scaleOut(
                                     targetScale = 0.95f,
                                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f),
-                                    animationSpec = tween(100)
+                                    animationSpec = spring(
+                                        dampingRatio = 0.72f,
+                                        stiffness = 380f
+                                    )
                                 )
                             )
                         }
@@ -1312,6 +1316,7 @@ fun IslandOverlayView(
                             onDecline = onDeclineCall,
                             onToggleSpeaker = onToggleSpeaker,
                             isSpeakerOn = isSpeakerOn,
+                            audioRouteLabel = telecomState.audioRouteLabel,
                             isCameraCutoutEnabled = preferences.isCameraCutoutEnabled,
                             isMuted = isMuted,
                             onToggleMute = onToggleMute,
@@ -1320,6 +1325,27 @@ fun IslandOverlayView(
                             isRecording = isRecording,
                             onToggleRecord = onToggleRecord,
                             onOpenDialerScreen = onOpenDialerScreen,
+                            onAddCall = {
+                                com.nothing.island.ai.telephony.CallController.addCall(context)
+                            },
+                            onSwapCalls = {
+                                com.nothing.island.ai.telephony.CallController.swapCalls()
+                            },
+                            onMergeCalls = {
+                                com.nothing.island.ai.telephony.CallController.mergeCalls()
+                            },
+                            onRequestVideo = {
+                                com.nothing.island.ai.telephony.CallController.requestVideoUpgrade(context)
+                            },
+                            onExpandFullScreen = {
+                                val intent = android.content.Intent(context, com.nothing.island.ai.telephony.ActiveCallActivity::class.java).apply {
+                                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                }
+                                context.startActivity(intent)
+                            },
+                            hasSecondCall = telecomState.hasSecondCall,
+                            canMerge = telecomState.canMerge,
+                            canVideoCall = telecomState.canVideoCall,
                             controlsExpanded = callControlsExpanded,
                             onToggleControlsExpanded = {
                                 val next = !callControlsExpanded

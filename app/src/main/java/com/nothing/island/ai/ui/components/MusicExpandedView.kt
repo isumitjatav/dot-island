@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,9 +52,11 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -565,11 +568,22 @@ fun MusicExpandedView(
                         activeColor = Color.White
                     )
                 } else {
+                    val haptic = LocalHapticFeedback.current
+                    var lastHapticTick by remember { mutableStateOf(0f) }
+
                     Slider(
                         value = if (isUserScrubbing) scrubFraction else sliderPosition,
                         onValueChange = { frac ->
                             isUserScrubbing = true
                             scrubFraction = frac
+                            // Haptic tick at ~5% intervals during scrub
+                            if (trackState.durationMs > 0L) {
+                                val tickInterval = 0.05f
+                                if (kotlin.math.abs(frac - lastHapticTick) >= tickInterval) {
+                                    lastHapticTick = frac
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
                         },
                         onValueChangeFinished = {
                             isUserScrubbing = false
@@ -579,7 +593,18 @@ fun MusicExpandedView(
                         enabled = trackState.durationMs > 0L && trackState.canSeek && !trackState.isHistorical,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(18.dp),
+                            .height(18.dp)
+                            .pointerInput(Unit) {
+                                // Tap-to-seek on progress bar
+                                detectTapGestures(onTap = { offset: androidx.compose.ui.geometry.Offset ->
+                                    if (trackState.durationMs > 0L && trackState.canSeek && !trackState.isHistorical) {
+                                        val frac = (offset.x / this.size.width).coerceIn(0f, 1f)
+                                        val targetMs = (frac * trackState.durationMs).toLong()
+                                        onSeekTo(targetMs)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                })
+                            },
                         colors = SliderDefaults.colors(
                             thumbColor = if (theme == com.nothing.island.ai.ui.theme.IslandSignatureTheme.TAPE_DECK) Color(0xFFD71921) else accentColor,
                             activeTrackColor = if (theme == com.nothing.island.ai.ui.theme.IslandSignatureTheme.TAPE_DECK) Color(0xFFD71921) else accentColor,

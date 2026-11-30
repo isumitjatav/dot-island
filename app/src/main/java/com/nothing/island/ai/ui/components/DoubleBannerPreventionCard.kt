@@ -55,15 +55,31 @@ fun detectInstalledChatAndCallApps(context: Context): List<InstalledAppItem> {
     val pm = context.packageManager
     val result = mutableListOf<InstalledAppItem>()
 
-    // 1. Phone / Dialer
+    // 1. Phone / Dialer: Filter out Dot Island so it resolves the underlying stock phone app
     val telecomManager = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
-    val defaultDialer = telecomManager?.defaultDialerPackage
+    val defaultDialer = telecomManager?.defaultDialerPackage?.takeIf { it != context.packageName }
+
+    val stockDialer = try {
+        val dialIntent = Intent(Intent.ACTION_DIAL)
+        val resolveList = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.queryIntentActivities(dialIntent, PackageManager.ResolveInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(dialIntent, 0)
+        }
+        resolveList.map { it.activityInfo.packageName }
+            .firstOrNull { it != context.packageName }
+    } catch (_: Exception) {
+        null
+    }
+
     val phoneCandidates = listOfNotNull(
         defaultDialer,
+        stockDialer,
         "com.google.android.dialer",
         "com.android.dialer",
         "com.samsung.android.dialer"
-    ).distinct()
+    ).filter { it != context.packageName }.distinct()
 
     for (pkg in phoneCandidates) {
         val label = getAppLabel(pm, pkg)
@@ -192,48 +208,8 @@ fun DoubleBannerPreventionCard(
                 lineHeight = 16.sp
             )
 
-            if (hasSecurePerm) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(NothingPrimaryBackground)
-                        .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Automatic Banner Silence",
-                            color = NothingPrimaryText,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = if (isMutedLive) "System popups muted automatically" else "System popups active",
-                            color = NothingMutedText,
-                            fontSize = 11.sp
-                        )
-                    }
-                    Switch(
-                        checked = isMutedLive,
-                        onCheckedChange = { checked ->
-                            coroutineScope.launch {
-                                if (headsUpController.setSystemHeadsUpMuted(checked)) {
-                                    isMutedLive = checked
-                                }
-                            }
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = NothingPrimaryAccent,
-                            uncheckedThumbColor = NothingMutedText,
-                            uncheckedTrackColor = NothingElevatedSurface
-                        )
-                    )
-                }
-            }
+            // Optional 1-Tap Shizuku Auto-Silence Guide & Toggle
+            ShizukuAutoSilenceCard(initiallyExpanded = false)
 
             if (detectedApps.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

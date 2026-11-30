@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nothing.island.ai.data.IslandPreferencesRepository
 import com.nothing.island.ai.ui.components.AppNotificationIcon
+import com.nothing.island.ai.ui.components.DefaultDialerRoleRow
 import com.nothing.island.ai.ui.components.DoubleBannerPreventionCard
 import com.nothing.island.ai.ui.components.IslandCard
 import com.nothing.island.ai.ui.components.NothingStepperSlider
@@ -266,7 +267,45 @@ fun NotificationStudioScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 2. PREVENT DOUBLE BANNERS CARD
+        // 2. PHONE CALLS & DIALER
+        SectionHeader(
+            title = "PHONE CALLS",
+            badgeText = "CALLS",
+            badgeColor = NothingPrimaryAccent
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+
+        IslandCard {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                DefaultDialerRoleRow()
+
+                BehaviorToggleRow(
+                    title = "System Phone Call Alerts",
+                    subtitle = "Show incoming and active call pills with duration on Dot Island",
+                    checked = callPrefs.systemCallEnabled,
+                    onCheckedChange = { isChecked ->
+                        coroutineScope.launch {
+                            repository.updateCallPreferences(callPrefs.copy(systemCallEnabled = isChecked))
+                        }
+                    }
+                )
+
+                BehaviorToggleRow(
+                    title = "Dual Incoming Call Actions",
+                    subtitle = "Display both Answer and Decline buttons directly on the compact call pill",
+                    checked = callPrefs.doubleIncomingCallActions,
+                    onCheckedChange = { isChecked ->
+                        coroutineScope.launch {
+                            repository.updateCallPreferences(callPrefs.copy(doubleIncomingCallActions = isChecked))
+                        }
+                    }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 3. PREVENT DOUBLE BANNERS CARD
         SectionHeader(
             title = "PREVENT DOUBLE BANNERS",
             badgeText = "RECOMMENDED",
