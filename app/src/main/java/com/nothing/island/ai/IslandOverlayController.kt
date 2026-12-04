@@ -1,5 +1,6 @@
 package com.nothing.island.ai
 
+import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.app.Notification
@@ -9,17 +10,29 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
+import android.telecom.CallAudioState
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.core.content.ContextCompat
+import com.nothing.island.ai.telephony.CallerPhotoResolver
+import com.nothing.island.ai.telephony.DialerHeadsUpPolicy
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -140,9 +153,229 @@ class IslandOverlayController private constructor(private val appContext: Contex
 
     private var activeWindowManager: WindowManager? = null
     private var activeContext: Context? = null
+    private var overlayRootView: View? = null
     private var composeView: ComposeView? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
     private var layoutParams: WindowManager.LayoutParams? = null
+
+    private val powerManager by lazy { appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager }
+    private val sensorManager by lazy { appContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager }
+    private val proximitySensor by lazy { sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY) }
+    private var proximityWakeLock: PowerManager.WakeLock? = null
+    private var isProximitySensorRegistered: Boolean = false
+
+    @Volatile
+    var isProximityNear: Boolean = false
+        private set
+
+    @Volatile
+    private var isCallInProgressForProximity: Boolean = false
+
+    @Volatile
+    private var lastMissedCallDedupKey: String? = null
+
+    @Volatile
+    private var lastMissedCallDedupAtMs: Long = 0L
+
+    private val proximitySensorListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent?) {
+            val sensor = event?.sensor ?: return
+            if (sensor.type != Sensor.TYPE_PROXIMITY || event.values.isEmpty()) return
+            val threshold = minOf(sensor.maximumRange, 5.0f)
+            val near = event.values[0] < threshold
+            if (isProximityNear != near) {
+                isProximityNear = near
+                Log.d(TAG, "Proximity sensor changed: value=${event.values[0]}, threshold=$threshold, near=$near")
+            }
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
+
+    private inner class ProximityTouchGuardLayout(context: Context) : FrameLayout(context) {
+        override fun onInterceptTouchEvent(ev: MotionEvent?): Boolean {
+            if (shouldSwallowTouchForProximity()) {
+                Log.d("IslandTouch", "Swallowing overlay touch while proximity sensor is near active call")
+                return true
+            }
+            return false
+        }
+
+        override fun onTouchEvent(ev: MotionEvent?): Boolean {
+            return if (shouldSwallowTouchForProximity()) true else super.onTouchEvent(ev)
+        }
+    }
+
+    internal fun shouldSwallowTouchForProximity(): Boolean {
+        val master = repository.state.value
+        val activeCallEvent = master.activeEvent as? IslandEvent.CallConnected
+        val isExpandedCall = master.mode == IslandMode.EXPANDED &&
+            master.expandedViewType == ExpandedViewType.CALL &&
+            activeCallEvent != null
+        return DialerHeadsUpPolicy.shouldBlockTouchForProximity(
+            isCallInProgress = isCallInProgressForProximity || activeCallEvent != null,
+            isExpandedCall = isExpandedCall,
+            isProximityNear = isProximityNear,
+        )
+    }
+
+    fun updateCallProximityProtection(
+        isCallInProgress: Boolean,
+        isSpeakerOn: Boolean = CallController.isSpeakerOn.value,
+        isBluetoothActive: Boolean = CallController.telecomState.value.audioRoute == CallAudioState.ROUTE_BLUETOOTH,
+    ) {
+        isCallInProgressForProximity = isCallInProgress
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post {
+                applyCallProximityProtectionOnMain(isCallInProgress, isSpeakerOn, isBluetoothActive)
+            }
+        } else {
+            applyCallProximityProtectionOnMain(isCallInProgress, isSpeakerOn, isBluetoothActive)
+        }
+    }
+
+    private fun applyCallProximityProtectionOnMain(
+        isCallInProgress: Boolean,
+        isSpeakerOn: Boolean,
+        isBluetoothActive: Boolean,
+    ) {
+        if (isCallInProgress) {
+            if (!isProximitySensorRegistered) {
+                proximitySensor?.let { sensor ->
+                    runCatching {
+                        sensorManager?.registerListener(proximitySensorListener, sensor, SensorManager.SENSOR_DELAY_UI)
+                        isProximitySensorRegistered = true
+                        Log.d(TAG, "Registered Sensor.TYPE_PROXIMITY listener for active call")
+                    }
+                }
+            }
+        } else {
+            releaseProximitySensorListener()
+        }
+
+        val shouldHoldWakeLock = DialerHeadsUpPolicy.shouldHoldProximityWakeLock(
+            isCallInProgress = isCallInProgress,
+            isSpeakerOn = isSpeakerOn,
+            isBluetoothActive = isBluetoothActive,
+        )
+        if (shouldHoldWakeLock) {
+            acquireProximityWakeLock()
+        } else {
+            releaseProximityWakeLock()
+        }
+    }
+
+    private fun releaseProximitySensorListener() {
+        if (isProximitySensorRegistered) {
+            runCatching { sensorManager?.unregisterListener(proximitySensorListener) }
+            isProximitySensorRegistered = false
+        }
+        isProximityNear = false
+    }
+
+    private fun acquireProximityWakeLock() {
+        try {
+            val pm = powerManager ?: return
+            if (!pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return
+            val lock = proximityWakeLock ?: pm.newWakeLock(
+                PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,
+                "DotIsland:ProximityCallLock"
+            ).also { proximityWakeLock = it }
+            if (!lock.isHeld) {
+                lock.acquire(60 * 60 * 1000L) // Safety 1h ceiling; explicitly released on disconnect/speaker
+                Log.i(TAG, "Acquired PROXIMITY_SCREEN_OFF_WAKE_LOCK for active earpiece call")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to acquire PROXIMITY_SCREEN_OFF_WAKE_LOCK", e)
+        }
+    }
+
+    private fun releaseProximityWakeLock() {
+        try {
+            val lock = proximityWakeLock ?: return
+            if (lock.isHeld) {
+                lock.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY)
+                Log.i(TAG, "Released PROXIMITY_SCREEN_OFF_WAKE_LOCK (RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY)")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to release PROXIMITY_SCREEN_OFF_WAKE_LOCK", e)
+        }
+    }
+
+    fun recordMissedCallEmitted(caller: String, phoneNumber: String?, timestampMs: Long = System.currentTimeMillis()) {
+        val normPhone = CallerPhotoResolver.normalizePhoneLookupInput(phoneNumber)
+        lastMissedCallDedupKey = normPhone ?: caller.trim().lowercase()
+        lastMissedCallDedupAtMs = timestampMs
+    }
+
+    fun shouldEmitMissedCallFromNotification(
+        caller: String,
+        phoneNumber: String?,
+        timestampMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val candidateKey = CallerPhotoResolver.normalizePhoneLookupInput(phoneNumber) ?: caller.trim().lowercase()
+        val prevKey = lastMissedCallDedupKey
+        val elapsed = (timestampMs - lastMissedCallDedupAtMs).coerceAtLeast(0L)
+        if (prevKey != null && prevKey == candidateKey && elapsed < 10_000L) {
+            return false
+        }
+        recordMissedCallEmitted(caller, phoneNumber, timestampMs)
+        return true
+    }
+
+    fun collapseIfExpandedCall() {
+        mainHandler.post {
+            val current = repository.state.value
+            if (current.mode == IslandMode.EXPANDED && current.expandedViewType == ExpandedViewType.CALL) {
+                collapse()
+            }
+        }
+    }
+
+    fun dismissMissedCall() {
+        mainHandler.post {
+            collapse()
+            controllerLifecycleScope.launch {
+                eventEngine.emit(
+                    IslandEvent.UserDismissCurrent(id = "dismiss_missed_${System.currentTimeMillis()}")
+                )
+            }
+        }
+    }
+
+    fun callBackMissedCall(phoneNumber: String?, callerDisplayName: String?) {
+        dismissMissedCall()
+        val dialTarget = phoneNumber?.trim()?.takeIf { it.isNotBlank() }
+            ?: CallerPhotoResolver.normalizePhoneLookupInput(callerDisplayName)
+        val uri = if (!dialTarget.isNullOrBlank()) {
+            Uri.parse("tel:$dialTarget")
+        } else {
+            Uri.parse("tel:")
+        }
+        val hasCallPhonePermission = ContextCompat.checkSelfPermission(
+            appContext,
+            Manifest.permission.CALL_PHONE
+        ) == PackageManager.PERMISSION_GRANTED
+        val action = if (hasCallPhonePermission && !dialTarget.isNullOrBlank()) {
+            Intent.ACTION_CALL
+        } else {
+            Intent.ACTION_DIAL
+        }
+        val intent = Intent(action, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            appContext.startActivity(intent)
+            Log.i(TAG, "Call Back launched ($action) for missed call target=${dialTarget ?: "dialer"}")
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to launch $action for missed call; falling back to ACTION_DIAL", e)
+            runCatching {
+                appContext.startActivity(
+                    Intent(Intent.ACTION_DIAL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
+    }
 
     val pillBoundsRect = android.graphics.Rect()
     val mascotBoundsRect = android.graphics.Rect()
@@ -151,7 +384,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
         if (pillBoundsRect.left != left || pillBoundsRect.top != top ||
             pillBoundsRect.right != right || pillBoundsRect.bottom != bottom) {
             pillBoundsRect.set(left, top, right, bottom)
-            composeView?.let { v ->
+            overlayRootView?.let { v ->
                 if (v.isAttachedToWindow) {
                     try {
                         v.viewTreeObserver.dispatchOnGlobalLayout()
@@ -165,7 +398,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
         if (mascotBoundsRect.left != left || mascotBoundsRect.top != top ||
             mascotBoundsRect.right != right || mascotBoundsRect.bottom != bottom) {
             mascotBoundsRect.set(left, top, right, bottom)
-            composeView?.let { v ->
+            overlayRootView?.let { v ->
                 if (v.isAttachedToWindow) {
                     try {
                         v.viewTreeObserver.dispatchOnGlobalLayout()
@@ -180,6 +413,9 @@ class IslandOverlayController private constructor(private val appContext: Contex
 
     private fun setupTouchPassthrough(view: View) {
         view.setOnTouchListener { _, ev ->
+            if (shouldSwallowTouchForProximity()) {
+                return@setOnTouchListener true
+            }
             val isExpanded = repository.state.value.mode == IslandMode.EXPANDED
             if (isExpanded) {
                 if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -711,10 +947,23 @@ class IslandOverlayController private constructor(private val appContext: Contex
                     combine(
                         repository.state,
                         preferencesRepository.livePreferences,
-                        mediaTracker.currentTrack
-                    ) { masterState, prefs, _ ->
-                        Pair(masterState, prefs)
-                    }.collect { (masterState, prefs) ->
+                        mediaTracker.currentTrack,
+                        CallController.isSpeakerOn,
+                        CallController.telecomState
+                    ) { masterState, prefs, _, isSpeaker, telecomState ->
+                        Triple(masterState, prefs, isSpeaker to telecomState)
+                    }.collect { (masterState, prefs, audioTuple) ->
+                        val (isSpeaker, telecomState) = audioTuple
+                        val isBt = telecomState.audioRoute == CallAudioState.ROUTE_BLUETOOTH
+                        val inCall = masterState.activeEvent is IslandEvent.CallConnected ||
+                            telecomState.callState == android.telecom.Call.STATE_ACTIVE ||
+                            telecomState.callState == android.telecom.Call.STATE_DIALING ||
+                            telecomState.callState == android.telecom.Call.STATE_CONNECTING
+                        updateCallProximityProtection(
+                            isCallInProgress = inCall,
+                            isSpeakerOn = isSpeaker || telecomState.isSpeakerOn,
+                            isBluetoothActive = isBt
+                        )
                         mainHandler.post {
                             updateWindowLayout(masterState, prefs)
                         }
@@ -831,16 +1080,12 @@ class IslandOverlayController private constructor(private val appContext: Contex
                 registerKeyguardReceiver()
 
                 val owner = OverlayLifecycleOwner()
+                val rootContainer = ProximityTouchGuardLayout(service).apply {
+                    setViewTreeLifecycleOwner(owner)
+                    setViewTreeSavedStateRegistryOwner(owner)
+                    setViewTreeViewModelStoreOwner(owner)
+                }
                 val view = ComposeView(service).apply {
-                    setOnTouchListener { _, ev ->
-                        if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-                            Log.d("IslandTouch", "AccessibilityOverlay: ACTION_OUTSIDE detected -> collapsing overlay to pill")
-                            collapse()
-                            true
-                        } else {
-                            false
-                        }
-                    }
                     setViewTreeLifecycleOwner(owner)
                     setViewTreeSavedStateRegistryOwner(owner)
                     setViewTreeViewModelStoreOwner(owner)
@@ -915,6 +1160,12 @@ class IslandOverlayController private constructor(private val appContext: Contex
                             onExpandCall = {
                                 Log.d("IslandTouch", "onExpandCall lambda invoked")
                                 expandCall()
+                            },
+                            onCallBackMissed = { number, caller ->
+                                callBackMissedCall(number, caller)
+                            },
+                            onDismissMissed = {
+                                dismissMissedCall()
                             },
                             onAnswerCall = {
                                 Log.d("IslandTouch", "onAnswerCall lambda invoked")
@@ -1017,20 +1268,28 @@ class IslandOverlayController private constructor(private val appContext: Contex
                     }
                 }
 
-                setupTouchPassthrough(view)
+                rootContainer.addView(
+                    view,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                )
+                setupTouchPassthrough(rootContainer)
                 owner.attach()
-                wm.addView(view, params)
+                wm.addView(rootContainer, params)
 
                 this.lifecycleOwner = owner
+                this.overlayRootView = rootContainer
                 this.composeView = view
                 this.layoutParams = params
                 this.isAttached = true
                 isOverlayActive = true
 
                 if (isHiddenByGameMode) {
-                    view.visibility = View.GONE
+                    rootContainer.visibility = View.GONE
                     params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                    try { wm.updateViewLayout(view, params) } catch (_: Exception) {}
+                    try { wm.updateViewLayout(rootContainer, params) } catch (_: Exception) {}
                 }
 
                 Log.i(TAG, "Nothing Island Accessibility Overlay attached successfully at Layer 24000 (y=$topMarginPx px, 124dp x 36dp).")
@@ -1105,10 +1364,23 @@ class IslandOverlayController private constructor(private val appContext: Contex
                     combine(
                         repository.state,
                         preferencesRepository.livePreferences,
-                        mediaTracker.currentTrack
-                    ) { masterState, prefs, _ ->
-                        Pair(masterState, prefs)
-                    }.collect { (masterState, prefs) ->
+                        mediaTracker.currentTrack,
+                        CallController.isSpeakerOn,
+                        CallController.telecomState
+                    ) { masterState, prefs, _, isSpeaker, telecomState ->
+                        Triple(masterState, prefs, isSpeaker to telecomState)
+                    }.collect { (masterState, prefs, audioTuple) ->
+                        val (isSpeaker, telecomState) = audioTuple
+                        val isBt = telecomState.audioRoute == CallAudioState.ROUTE_BLUETOOTH
+                        val inCall = masterState.activeEvent is IslandEvent.CallConnected ||
+                            telecomState.callState == android.telecom.Call.STATE_ACTIVE ||
+                            telecomState.callState == android.telecom.Call.STATE_DIALING ||
+                            telecomState.callState == android.telecom.Call.STATE_CONNECTING
+                        updateCallProximityProtection(
+                            isCallInProgress = inCall,
+                            isSpeakerOn = isSpeaker || telecomState.isSpeakerOn,
+                            isBluetoothActive = isBt
+                        )
                         mainHandler.post {
                             updateWindowLayout(masterState, prefs)
                         }
@@ -1225,16 +1497,12 @@ class IslandOverlayController private constructor(private val appContext: Contex
                 registerKeyguardReceiver()
 
                 val owner = OverlayLifecycleOwner()
+                val rootContainer = ProximityTouchGuardLayout(context).apply {
+                    setViewTreeLifecycleOwner(owner)
+                    setViewTreeSavedStateRegistryOwner(owner)
+                    setViewTreeViewModelStoreOwner(owner)
+                }
                 val view = ComposeView(context).apply {
-                    setOnTouchListener { _, ev ->
-                        if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-                            Log.d("IslandTouch", "ApplicationOverlay: ACTION_OUTSIDE detected -> collapsing overlay to pill")
-                            collapse()
-                            true
-                        } else {
-                            false
-                        }
-                    }
                     setViewTreeLifecycleOwner(owner)
                     setViewTreeSavedStateRegistryOwner(owner)
                     setViewTreeViewModelStoreOwner(owner)
@@ -1309,6 +1577,12 @@ class IslandOverlayController private constructor(private val appContext: Contex
                             onExpandCall = {
                                 Log.d("IslandTouch", "onExpandCall lambda invoked")
                                 expandCall()
+                            },
+                            onCallBackMissed = { number, caller ->
+                                callBackMissedCall(number, caller)
+                            },
+                            onDismissMissed = {
+                                dismissMissedCall()
                             },
                             onAnswerCall = {
                                 Log.d("IslandTouch", "onAnswerCall lambda invoked")
@@ -1411,20 +1685,28 @@ class IslandOverlayController private constructor(private val appContext: Contex
                     }
                 }
 
-                setupTouchPassthrough(view)
+                rootContainer.addView(
+                    view,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                )
+                setupTouchPassthrough(rootContainer)
                 owner.attach()
-                wm.addView(view, params)
+                wm.addView(rootContainer, params)
 
                 this.lifecycleOwner = owner
+                this.overlayRootView = rootContainer
                 this.composeView = view
                 this.layoutParams = params
                 this.isAttached = true
                 isOverlayActive = true
 
                 if (isHiddenByGameMode) {
-                    view.visibility = View.GONE
+                    rootContainer.visibility = View.GONE
                     params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                    try { wm.updateViewLayout(view, params) } catch (_: Exception) {}
+                    try { wm.updateViewLayout(rootContainer, params) } catch (_: Exception) {}
                 }
 
                 Log.i(TAG, "Nothing Island Application Overlay attached successfully at Layer 21000.")
@@ -1742,7 +2024,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
      * with current IslandMasterState and user calibration preferences.
      */
     fun updateWindowLayout(state: IslandMasterState, prefs: IslandPreferences) {
-        val view = composeView ?: return
+        val view = overlayRootView ?: composeView ?: return
         val params = layoutParams ?: return
         val wm = activeWindowManager ?: return
         val ctx = activeContext ?: appContext
@@ -1770,7 +2052,8 @@ class IslandOverlayController private constructor(private val appContext: Contex
                 (state.mode == IslandMode.EXPANDED && activitySwitcher.currentInterface.value == IslandInterface.BATTERY)
         val isCallActive = state.activeEvent is IslandEvent.IncomingCallRinging ||
                 state.activeEvent is IslandEvent.CallConnected ||
-                state.activeEvent is IslandEvent.CallEnded
+                state.activeEvent is IslandEvent.CallEnded ||
+                state.activeEvent is IslandEvent.MissedCall
 
         val isChargingCompactVisible = isBatteryActive ||
             (batteryMonitor.batteryState.value.isCharging &&
@@ -1816,8 +2099,11 @@ class IslandOverlayController private constructor(private val appContext: Contex
             mascotBoundsRect.setEmpty()
         }
 
-        val callExpandedHeightDp = (if (prefs.isCameraCutoutEnabled) 120f else 78f) +
+        val callExpandedHeightDp = when (state.activeEvent) {
+            is IslandEvent.MissedCall -> if (prefs.isCameraCutoutEnabled) 136f else 98f
+            else -> (if (prefs.isCameraCutoutEnabled) 120f else 78f) +
                 if (prefs.mascotEnabled && state.activeEvent !is IslandEvent.CallEnded) 14f else 0f
+        }
         val heightDp = if (isQuickToolsExpanded) {
             360f // Room for tiles, shortcuts, contacts and the bottom control row
         } else if (isCallExpanded) {
@@ -1974,7 +2260,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
     }
 
     private fun applyCombinedOverlayVisibility(reason: String) {
-        val view = composeView ?: return
+        val view = overlayRootView ?: composeView ?: return
         val params = layoutParams ?: return
         val wm = activeWindowManager ?: return
         val shouldHide = isOverlayHidden
@@ -2076,7 +2362,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
         mainHandler.post {
             val params = layoutParams ?: return@post
             val wm = activeWindowManager ?: return@post
-            val view = composeView ?: return@post
+            val view = overlayRootView ?: composeView ?: return@post
 
             val oldFlags = params.flags
             val newFlags = if (enabled) {
@@ -2352,20 +2638,24 @@ class IslandOverlayController private constructor(private val appContext: Contex
             priorityManager = null
             eventEngine.reset()
             repository.resetToIdle()
+            releaseProximitySensorListener()
+            releaseProximityWakeLock()
             lifecycleOwner?.detach()
-            if (insetsListenerProxy != null && composeView != null) {
+            val targetRoot = overlayRootView ?: composeView
+            if (insetsListenerProxy != null && targetRoot != null) {
                 try {
-                    removeInsetsListenerMethod?.invoke(composeView?.viewTreeObserver, insetsListenerProxy)
+                    removeInsetsListenerMethod?.invoke(targetRoot.viewTreeObserver, insetsListenerProxy)
                 } catch (_: Exception) {}
                 insetsListenerProxy = null
             }
-            composeView?.let { view ->
+            targetRoot?.let { view ->
                 activeWindowManager?.removeViewImmediate(view)
             }
             Log.i(TAG, "Nothing Island overlay detached, view removed, and state reset to idle.")
         } catch (e: Exception) {
             Log.e(TAG, "Error detaching Nothing Island overlay", e)
         } finally {
+            overlayRootView = null
             composeView = null
             lifecycleOwner = null
             layoutParams = null

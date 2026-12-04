@@ -9,6 +9,12 @@ enum class TelephonyCallTransition {
     END_CALL,
 }
 
+enum class RingerAction {
+    PLAY_RINGTONE,
+    VIBRATE_ONLY,
+    SILENT,
+}
+
 /**
  * Pure policy governing dialer call lifecycle updates, notification-based call teardown,
  * and stale-call safety watchdog evaluation.
@@ -74,4 +80,39 @@ object DialerHeadsUpPolicy {
             else -> TelephonyCallTransition.NO_CHANGE
         }
     }
+
+    /**
+     * Resolves whether IslandInCallService should play ringtone, vibrate only, or stay silent,
+     * ensuring we never double-ring if Telecom / system dialer playback is already active.
+     */
+    fun resolveIncomingRingerAction(
+        ringerMode: Int,
+        isSystemRingtoneAlreadyPlaying: Boolean,
+    ): RingerAction {
+        if (isSystemRingtoneAlreadyPlaying) return RingerAction.SILENT
+        return when (ringerMode) {
+            AudioManager.RINGER_MODE_NORMAL -> RingerAction.PLAY_RINGTONE
+            AudioManager.RINGER_MODE_VIBRATE -> RingerAction.VIBRATE_ONLY
+            else -> RingerAction.SILENT
+        }
+    }
+
+    /**
+     * Proximity screen-off wake lock should be held while a call is active/dialing/connecting
+     * and audio is routed to the earpiece (neither speakerphone nor Bluetooth).
+     */
+    fun shouldHoldProximityWakeLock(
+        isCallInProgress: Boolean,
+        isSpeakerOn: Boolean,
+        isBluetoothActive: Boolean,
+    ): Boolean = isCallInProgress && !isSpeakerOn && !isBluetoothActive
+
+    /**
+     * Blocks all touches on the expanded call pill while proximity sensor reads near during a call.
+     */
+    fun shouldBlockTouchForProximity(
+        isCallInProgress: Boolean,
+        isExpandedCall: Boolean,
+        isProximityNear: Boolean,
+    ): Boolean = isProximityNear && isCallInProgress && isExpandedCall
 }

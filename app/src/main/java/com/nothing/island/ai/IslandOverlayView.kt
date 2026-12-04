@@ -331,6 +331,8 @@ fun IslandOverlayView(
     onExpandCall: () -> Unit = onToggleExpand,
     onAnswerCall: () -> Unit = {},
     onDeclineCall: () -> Unit = {},
+    onCallBackMissed: (String?, String?) -> Unit = { _, _ -> },
+    onDismissMissed: () -> Unit = {},
     onQuickTool: (String) -> Unit = {},
     onCollapse: () -> Unit = onToggleExpand,
     onTogglePulse: () -> Unit = {},
@@ -429,7 +431,8 @@ fun IslandOverlayView(
         {
             val isCallActive = activeEvent is IslandEvent.IncomingCallRinging ||
                     activeEvent is IslandEvent.CallConnected ||
-                    activeEvent is IslandEvent.CallEnded
+                    activeEvent is IslandEvent.CallEnded ||
+                    activeEvent is IslandEvent.MissedCall
             val destination = stateManager.resolveTapDestination(
                 isCallActive = isCallActive,
                 isMediaPlaying = currentTrack.isPlaying
@@ -490,7 +493,8 @@ fun IslandOverlayView(
 
     val isCallActive = activeEvent is IslandEvent.IncomingCallRinging ||
             activeEvent is IslandEvent.CallConnected ||
-            activeEvent is IslandEvent.CallEnded
+            activeEvent is IslandEvent.CallEnded ||
+            activeEvent is IslandEvent.MissedCall
 
     val isBatteryActive = (batteryState.isCharging && activeEvent is IslandEvent.ChargingConnected) ||
             (activeEvent is IslandEvent.BatteryStateChanged && activeEvent.isLowBattery) ||
@@ -512,15 +516,16 @@ fun IslandOverlayView(
         when (state.expandedViewType) {
             ExpandedViewType.CALL -> {
                 val baseCutoutOffset = if (preferences.isCameraCutoutEnabled) 42 else 0
-                val mascotRowBoost = if (preferences.mascotEnabled && activeEvent !is IslandEvent.CallEnded) 14 else 0
+                val mascotRowBoost = if (preferences.mascotEnabled && activeEvent !is IslandEvent.CallEnded && activeEvent !is IslandEvent.MissedCall) 14 else 0
                 val desiredCallHeight = when {
+                    activeEvent is IslandEvent.MissedCall -> 94 + baseCutoutOffset
                     activeEvent is IslandEvent.CallEnded || !callControlsExpanded -> 78 + baseCutoutOffset + mascotRowBoost
                     callNumpadExpanded -> 418 + baseCutoutOffset + mascotRowBoost
                     else -> 228 + baseCutoutOffset + mascotRowBoost
                 }
                 targetWidth = 344.dp
                 targetHeight = desiredCallHeight.dp
-                targetCornerRadius = if (callControlsExpanded || callNumpadExpanded) 30.dp else if (preferences.isCameraCutoutEnabled) 36.dp else 39.dp
+                targetCornerRadius = if ((callControlsExpanded || callNumpadExpanded) && activeEvent !is IslandEvent.MissedCall) 30.dp else if (preferences.isCameraCutoutEnabled) 36.dp else 39.dp
             }
             ExpandedViewType.QUICK_TOOLS -> {
                 targetWidth = preferences.expandedWidthDp.dp
@@ -893,7 +898,8 @@ fun IslandOverlayView(
 
                         val isCallActive = activeEvent is IslandEvent.IncomingCallRinging ||
                                 activeEvent is IslandEvent.CallConnected ||
-                                activeEvent is IslandEvent.CallEnded
+                                activeEvent is IslandEvent.CallEnded ||
+                                activeEvent is IslandEvent.MissedCall
 
                         val isEarbudEvent = activeEvent is IslandEvent.BluetoothDeviceConnected ||
                                 activeEvent is IslandEvent.BluetoothDeviceDisconnected
@@ -1306,7 +1312,8 @@ fun IslandOverlayView(
                     val callEvent = activeEvent
                     if (callEvent is IslandEvent.IncomingCallRinging ||
                         callEvent is IslandEvent.CallConnected ||
-                        callEvent is IslandEvent.CallEnded
+                        callEvent is IslandEvent.CallEnded ||
+                        callEvent is IslandEvent.MissedCall
                     ) {
                         val elapsed = if (callEvent is IslandEvent.CallConnected) callEvent.durationSeconds else 0L
                         CallExpandedView(
@@ -1360,6 +1367,8 @@ fun IslandOverlayView(
                             showMascot = preferences.mascotEnabled,
                             mascotSpriteName = preferences.mascotSpriteName,
                             reducedMotionEnabled = preferences.reducedMotionEnabled,
+                            onCallBack = onCallBackMissed,
+                            onDismissMissed = onDismissMissed,
                             modifier = Modifier.fillMaxSize()
                         )
                     }

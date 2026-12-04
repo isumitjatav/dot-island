@@ -35,11 +35,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.CallMissed
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.CallMerge
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -84,6 +86,13 @@ import com.nothing.island.ai.ui.theme.NothingSecondaryText
 fun formatCallDuration(totalSeconds: Long): String {
     val safe = totalSeconds.coerceAtLeast(0L)
     return "%02d:%02d".format(safe / 60, safe % 60)
+}
+
+/** Formats a missed-call epoch timestamp as local short time (e.g. "06:15 PM"). */
+fun formatMissedCallTimestamp(timestampMs: Long): String {
+    if (timestampMs <= 0L) return "JUST NOW"
+    val formatter = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault())
+    return formatter.format(java.util.Date(timestampMs))
 }
 
 /** Pure UI state for expandable in-call controls & DTMF keypad. */
@@ -158,11 +167,14 @@ fun CallCompactView(
     modifier: Modifier = Modifier,
 ) {
     val isRinging = event is IslandEvent.IncomingCallRinging
+    val isMissed = event is IslandEvent.MissedCall
+    val missedEvent = event as? IslandEvent.MissedCall
     val isDialing = (event as? IslandEvent.CallConnected)?.isDialing == true
     val durationSeconds = (event as? IslandEvent.CallConnected)?.durationSeconds ?: 0L
     val contactPhoto: android.graphics.Bitmap? = when (event) {
         is IslandEvent.IncomingCallRinging -> event.contactPhoto
         is IslandEvent.CallConnected -> event.contactPhoto
+        is IslandEvent.MissedCall -> event.contactPhoto
         else -> null
     }
 
@@ -243,20 +255,25 @@ fun CallCompactView(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Rounded.Call,
-                        contentDescription = "Call",
-                        tint = greenCallColor,
+                        imageVector = if (isMissed) Icons.AutoMirrored.Rounded.CallMissed else Icons.Rounded.Call,
+                        contentDescription = if (isMissed) "Missed Call" else "Call",
+                        tint = if (isMissed) Color(0xFFD71921) else greenCallColor,
                         modifier = Modifier.requiredSize(15.dp)
                     )
                 }
                 Text(
                     text = when {
+                        isMissed -> "MISSED"
                         isRinging -> if ((event as? IslandEvent.IncomingCallRinging)?.isVideoCall == true) "VIDEO" else "CALL"
                         isDialing -> "CALLING..."
                         else -> formatCallDuration(durationSeconds)
                     },
-                    color = if (isDialing) greenCallColor.copy(alpha = dialPulseAlpha) else greenCallColor,
-                    fontSize = if (isDialing) 10.sp else 12.sp,
+                    color = when {
+                        isMissed -> Color(0xFFD71921)
+                        isDialing -> greenCallColor.copy(alpha = dialPulseAlpha)
+                        else -> greenCallColor
+                    },
+                    fontSize = if (isDialing || isMissed) 10.sp else 12.sp,
                     lineHeight = 16.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
@@ -269,22 +286,37 @@ fun CallCompactView(
             // Center 40dp punch-hole clearance dead-zone
             Spacer(modifier = Modifier.width(40.dp))
 
-            // Right of camera cutout: Animated green voice waveform bars (subtle pulse while dialing)
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End)
-            ) {
-                waveHeights.forEach { animatedHeight ->
-                    Box(
-                        modifier = Modifier
-                            .width(2.5.dp)
-                            .height(if (isDialing) (animatedHeight.value * 0.6f).dp else animatedHeight.value.dp)
-                            .clip(RoundedCornerShape(1.25.dp))
-                            .background(if (isDialing) greenCallColor.copy(alpha = dialPulseAlpha) else greenCallColor)
-                    )
+            // Right of camera cutout: Caller name for missed call, else animated green voice waveform bars
+            if (missedEvent != null) {
+                Text(
+                    text = missedEvent.callerDisplayName,
+                    color = theme.textColorPrimary,
+                    fontSize = 10.5.sp,
+                    lineHeight = 14.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End)
+                ) {
+                    waveHeights.forEach { animatedHeight ->
+                        Box(
+                            modifier = Modifier
+                                .width(2.5.dp)
+                                .height(if (isDialing) (animatedHeight.value * 0.6f).dp else animatedHeight.value.dp)
+                                .clip(RoundedCornerShape(1.25.dp))
+                                .background(if (isDialing) greenCallColor.copy(alpha = dialPulseAlpha) else greenCallColor)
+                        )
+                    }
                 }
             }
         }
@@ -333,20 +365,26 @@ fun CallExpandedView(
     showMascot: Boolean = false,
     mascotSpriteName: String = "DOTCAT",
     reducedMotionEnabled: Boolean = false,
+    onCallBack: ((String?, String?) -> Unit)? = null,
+    onDismissMissed: (() -> Unit)? = null,
 ) {
     val isRinging = event is IslandEvent.IncomingCallRinging
     val isEnded = event is IslandEvent.CallEnded
+    val isMissed = event is IslandEvent.MissedCall
+    val missedEvent = event as? IslandEvent.MissedCall
     val isDialing = (event as? IslandEvent.CallConnected)?.isDialing == true
     val caller = when (event) {
         is IslandEvent.IncomingCallRinging -> event.callerDisplayName
         is IslandEvent.CallConnected -> event.callerDisplayName
         is IslandEvent.CallEnded -> "Call Ended"
+        is IslandEvent.MissedCall -> event.callerDisplayName
         else -> "Call"
     }
 
     val contactBitmap: android.graphics.Bitmap? = when (event) {
         is IslandEvent.IncomingCallRinging -> event.contactPhoto
         is IslandEvent.CallConnected -> event.contactPhoto
+        is IslandEvent.MissedCall -> event.contactPhoto
         else -> null
     }
 
@@ -361,14 +399,14 @@ fun CallExpandedView(
     var localUiState by remember(event.id) {
         mutableStateOf(
             CallControlsUiState(
-                controlsExpanded = !isRinging && !isEnded,
+                controlsExpanded = !isRinging && !isEnded && !isMissed,
                 numpadExpanded = false,
                 dtmfDigits = "",
             )
         )
     }
-    val effectiveControlsExpanded = !isEnded && (controlsExpanded ?: localUiState.controlsExpanded)
-    val effectiveNumpadExpanded = !isEnded && effectiveControlsExpanded && (numpadExpanded ?: localUiState.numpadExpanded)
+    val effectiveControlsExpanded = !isEnded && !isMissed && (controlsExpanded ?: localUiState.controlsExpanded)
+    val effectiveNumpadExpanded = !isEnded && !isMissed && effectiveControlsExpanded && (numpadExpanded ?: localUiState.numpadExpanded)
 
     val toneGenerator = remember {
         runCatching { ToneGenerator(AudioManager.STREAM_DTMF, 80) }.getOrNull()
@@ -405,7 +443,7 @@ fun CallExpandedView(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp),
+                .height(if (isMissed) 64.dp else 54.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Left: 44.dp circular caller photo with 1.dp border / monochrome dot-matrix initials avatar
@@ -492,6 +530,30 @@ fun CallExpandedView(
                                 )
                             }
                         }
+                        isMissed -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.CallMissed,
+                                    contentDescription = "Missed Call",
+                                    tint = declineRed,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "MISSED • ${formatMissedCallTimestamp(missedEvent?.missedAtMs ?: 0L)}",
+                                    color = declineRed,
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 14.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                         isEnded -> {
                             Text(
                                 text = "DISCONNECTED",
@@ -551,6 +613,21 @@ fun CallExpandedView(
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis
                 )
+                val secondaryNumber = missedEvent?.phoneNumber?.takeIf {
+                    it.isNotBlank() && !it.equals(caller, ignoreCase = true)
+                }
+                if (secondaryNumber != null) {
+                    Text(
+                        text = secondaryNumber,
+                        color = theme.textColorSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             Spacer(Modifier.width(8.dp))
@@ -560,7 +637,7 @@ fun CallExpandedView(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                if (showMascot && !isEnded) {
+                if (showMascot && !isEnded && !isMissed) {
                     ChibiExpandedCallHeaderBadge(
                         spriteName = mascotSpriteName,
                         reducedMotionEnabled = reducedMotionEnabled,
@@ -571,7 +648,7 @@ fun CallExpandedView(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (!isEnded) {
+                    if (!isEnded && !isMissed) {
                         // Expand Full Screen Button
                         if (onExpandFullScreen != null) {
                             Box(
@@ -620,7 +697,63 @@ fun CallExpandedView(
                         }
                     }
 
-                    if (isRinging) {
+                    if (isMissed) {
+                        Box(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(answerGreen)
+                                .clickable {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onCallBack?.invoke(missedEvent?.phoneNumber, missedEvent?.callerDisplayName)
+                                }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Call,
+                                    contentDescription = "Call Back",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Call Back",
+                                    color = Color.White,
+                                    fontSize = 11.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
+                        if (onDismissMissed != null) {
+                            Box(
+                                modifier = Modifier
+                                    .requiredSize(32.dp)
+                                    .clip(CircleShape)
+                                    .background(controlSurface)
+                                    .border(1.dp, controlBorder, CircleShape)
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onDismissMissed()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Dismiss Missed Call",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    } else if (isRinging) {
                         Box(
                             modifier = Modifier
                                 .requiredSize(42.dp)

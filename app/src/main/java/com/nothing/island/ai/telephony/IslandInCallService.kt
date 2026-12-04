@@ -1,15 +1,31 @@
 package com.nothing.island.ai.telephony
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.provider.Settings
 import android.telecom.Call
 import android.telecom.CallAudioState
+import android.telecom.DisconnectCause
 import android.telecom.InCallService
 import android.telecom.VideoProfile
 import android.util.Log
 import com.nothing.island.ai.IslandOverlayController
 import com.nothing.island.ai.engine.IslandEvent
 import com.nothing.island.ai.engine.IslandEventEngine
+import com.nothing.island.ai.notifications.IslandNotificationListenerService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,7 +51,62 @@ class IslandInCallService : InCallService() {
     }
 
     private val callMap = ConcurrentHashMap<String, Call>()
+    private val ringingCallIds = ConcurrentHashMap.newKeySet<String>()
+    private val handledDisconnectCallIds = ConcurrentHashMap.newKeySet<String>()
+    private val callCallerNames = ConcurrentHashMap<String, String>()
+    private val callPhoneNumbers = ConcurrentHashMap<String, String>()
     private var eventEngine: IslandEventEngine? = null
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var ringtoneStartRunnable: Runnable? = null
+
+    @Volatile
+    private var activeRingtone: Ringtone? = null
+
+    @Volatile
+    private var isOurRingtonePlaying: Boolean = false
+
+    @Volatile
+    private var ringerSilencedByUser: Boolean = false
+    private var activeVibrator: Vibrator? = null
+    private var ringerReceiverRegistered: Boolean = false
+    private var lastRingVolume: Int = -1
+
+    private val ringerControlReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            when (action) {
+                "android.media.VOLUME_CHANGED_ACTION" -> {
+                    val streamType = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
+                    if (streamType == AudioManager.STREAM_RING) {
+                        val newVol = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
+                        val prevVol = intent.getIntExtra("android.media.EXTRA_VOLUME_PREV_VOLUME_STREAM_VALUE", lastRingVolume)
+                        if (newVol >= 0 && prevVol >= 0 && (newVol < prevVol || newVol == 0)) {
+                            Log.i(TAG, "Volume down pressed during incoming call ($prevVol -> $newVol); silencing ringer.")
+                            ringerSilencedByUser = true
+                            stopIncomingRingtoneAndVibration()
+                        }
+                        if (newVol >= 0) {
+                            lastRingVolume = newVol
+                        }
+                    }
+                }
+                AudioManager.RINGER_MODE_CHANGED_ACTION -> {
+                    val am = applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    val mode = am?.ringerMode ?: AudioManager.RINGER_MODE_SILENT
+                    if (mode != AudioManager.RINGER_MODE_NORMAL) {
+                        Log.i(TAG, "Ringer mode changed to $mode during incoming call; stopping ringtone.")
+                        if (mode == AudioManager.RINGER_MODE_SILENT) {
+                            ringerSilencedByUser = true
+                            stopIncomingRingtoneAndVibration()
+                        } else {
+                            stopActiveRingtoneOnly()
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     @get:JvmName("getManagedCalls")
     val calls: List<Call> get() = callMap.values.toList()
@@ -63,32 +134,51 @@ class IslandInCallService : InCallService() {
 
     override fun onDestroy() {
         Log.i(TAG, "IslandInCallService destroyed")
+        stopIncomingRingtoneAndVibration()
         try {
             val controller = IslandOverlayController.getInstance(applicationContext)
+            controller.updateCallProximityProtection(isCallInProgress = false)
             controller.clearInCallService()
         } catch (_: Exception) {}
         callMap.clear()
+        ringingCallIds.clear()
+        handledDisconnectCallIds.clear()
+        callCallerNames.clear()
+        callPhoneNumbers.clear()
         if (instance === this) {
             instance = null
         }
         super.onDestroy()
     }
 
+    override fun onSilenceRinger() {
+        super.onSilenceRinger()
+        Log.i(TAG, "onSilenceRinger invoked by Telecom; stopping ringtone and vibration.")
+        ringerSilencedByUser = true
+        stopIncomingRingtoneAndVibration()
+    }
+
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
         val callId = System.identityHashCode(call).toString()
         callMap[callId] = call
+        handledDisconnectCallIds.remove(callId)
         Log.i(TAG, "Call added: $callId, state=${call.state}")
         updateTelecomState()
 
         val details = call.details
         val rawHandle = details?.handle?.schemeSpecificPart
-        val callerName = details?.callerDisplayName?.takeIf { it.isNotBlank() }
-            ?: CallerPhotoResolver.normalizePhoneLookupInput(rawHandle)?.let { phone ->
-                lookupContactName(applicationContext, phone)
-            }
-            ?: rawHandle
-            ?: "Call"
+        val resolvedCaller = ContactResolver.resolveCaller(
+            context = applicationContext,
+            phoneNumber = rawHandle,
+            fallbackName = details?.callerDisplayName,
+        )
+        val normalizedNumber = resolvedCaller.normalizedPhone ?: rawHandle.orEmpty()
+        val callerName = resolvedCaller.displayName
+        callCallerNames[callId] = callerName
+        callPhoneNumbers[callId] = normalizedNumber
+
+        val callPhoto = resolvedCaller.photoBitmap
 
         val isVideoCall = details?.videoState == VideoProfile.STATE_BIDIRECTIONAL
 
@@ -99,13 +189,20 @@ class IslandInCallService : InCallService() {
         val isActive = call.state == Call.STATE_ACTIVE
 
         if (isRinging) {
+            ringingCallIds.add(callId)
+            ringerSilencedByUser = false
+            startIncomingRingtoneAndVibrationIfNeeded()
             val event = IslandEvent.IncomingCallRinging(
                 id = "call_$callId",
                 callId = callId,
                 callerDisplayName = callerName,
-                isVideoCall = isVideoCall
+                isVideoCall = isVideoCall,
+                contactPhoto = callPhoto
             )
             eventEngine?.emit(event)
+            try {
+                IslandOverlayController.getInstance(applicationContext).expandCall()
+            } catch (_: Exception) {}
             Log.i(TAG, "Emitted IncomingCallRinging for $callId: $callerName")
         } else if (isDialing || isActive) {
             val event = IslandEvent.CallConnected(
@@ -114,7 +211,8 @@ class IslandInCallService : InCallService() {
                 callerDisplayName = callerName,
                 durationSeconds = 0L,
                 isDialing = isDialing,
-                connectedAtMs = details?.connectTimeMillis ?: System.currentTimeMillis()
+                connectedAtMs = details?.connectTimeMillis ?: System.currentTimeMillis(),
+                contactPhoto = callPhoto
             )
             eventEngine?.emit(event)
             Log.i(TAG, "Emitted CallConnected for $callId: $callerName (isDialing=$isDialing)")
@@ -127,7 +225,7 @@ class IslandInCallService : InCallService() {
                     controller.startCallTicker(
                         callId = callId,
                         caller = callerName,
-                        contactPhoto = null,
+                        contactPhoto = callPhoto,
                         isDialing = true,
                         connectedAtMs = System.currentTimeMillis(),
                     )
@@ -136,6 +234,7 @@ class IslandInCallService : InCallService() {
                 }
             }
         }
+        syncProximityProtection()
 
         // Register callback for call state transitions
         call.registerCallback(object : Call.Callback() {
@@ -143,83 +242,359 @@ class IslandInCallService : InCallService() {
                 super.onStateChanged(c, state)
                 Log.d(TAG, "Call $callId state changed to $state")
                 updateTelecomState()
+                if (state != Call.STATE_RINGING) {
+                    stopIncomingRingtoneIfNoCallsRinging()
+                }
                 val isStillDialing = state == Call.STATE_DIALING || state == Call.STATE_CONNECTING
                 when (state) {
+                    Call.STATE_RINGING -> {
+                        ringingCallIds.add(callId)
+                        ringerSilencedByUser = false
+                        startIncomingRingtoneAndVibrationIfNeeded()
+                    }
                     Call.STATE_ACTIVE, Call.STATE_DIALING, Call.STATE_CONNECTING -> {
+                        val connectedAt = if (isStillDialing) 0L else (c.details?.connectTimeMillis ?: System.currentTimeMillis())
+                        val resolvedOnTransition = ContactResolver.resolveCaller(
+                            context = applicationContext,
+                            phoneNumber = c.details?.handle?.schemeSpecificPart ?: callPhoneNumbers[callId],
+                            fallbackName = c.details?.callerDisplayName ?: callCallerNames[callId] ?: callerName,
+                        )
+                        callCallerNames[callId] = resolvedOnTransition.displayName
+                        resolvedOnTransition.normalizedPhone?.let { callPhoneNumbers[callId] = it }
+                        val resolvedCaller = resolvedOnTransition.displayName
+                        val resolvedPhoto = resolvedOnTransition.photoBitmap ?: callPhoto
                         val event = IslandEvent.CallConnected(
                             id = "call_connected_$callId",
                             callId = callId,
-                            callerDisplayName = callerName,
+                            callerDisplayName = resolvedCaller,
                             durationSeconds = 0L,
                             isDialing = isStillDialing,
-                            connectedAtMs = c.details?.connectTimeMillis ?: System.currentTimeMillis()
+                            connectedAtMs = connectedAt,
+                            contactPhoto = resolvedPhoto
                         )
                         eventEngine?.emit(event)
+                        if (state == Call.STATE_ACTIVE) {
+                            runCatching {
+                                IslandOverlayController.getInstance(applicationContext).startCallTicker(
+                                    callId = callId,
+                                    caller = resolvedCaller,
+                                    contactPhoto = resolvedPhoto,
+                                    isDialing = false,
+                                    connectedAtMs = connectedAt,
+                                )
+                            }
+                        }
                     }
                     Call.STATE_DISCONNECTED -> {
-                        callMap.remove(callId)
-                        updateTelecomState()
-                        val event = IslandEvent.CallEnded(
-                            id = "call_ended_$callId",
-                            callId = callId
+                        val resolvedAtDisconnect = ContactResolver.resolveCaller(
+                            context = applicationContext,
+                            phoneNumber = c.details?.handle?.schemeSpecificPart ?: callPhoneNumbers[callId],
+                            fallbackName = c.details?.callerDisplayName ?: callCallerNames[callId],
                         )
-                        eventEngine?.emit(event)
+                        callCallerNames[callId] = resolvedAtDisconnect.displayName
+                        resolvedAtDisconnect.normalizedPhone?.let { callPhoneNumbers[callId] = it }
+                        handleCallDisconnectedOrRemoved(c, callId, resolvedAtDisconnect.photoBitmap ?: callPhoto)
                     }
                 }
+                syncProximityProtection()
             }
 
             override fun onDetailsChanged(c: Call, details: Call.Details) {
                 super.onDetailsChanged(c, details)
+                val previousName = callCallerNames[callId]
+                val handleNumber = details.handle?.schemeSpecificPart ?: callPhoneNumbers[callId]
+                val resolved = ContactResolver.resolveCaller(
+                    context = applicationContext,
+                    phoneNumber = handleNumber,
+                    fallbackName = details.callerDisplayName ?: previousName,
+                )
+                callCallerNames[callId] = resolved.displayName
+                resolved.normalizedPhone?.let { callPhoneNumbers[callId] = it }
                 updateTelecomState()
+
+                if (resolved.displayName != previousName || (resolved.matchedSavedContact && resolved.photoBitmap != null)) {
+                    val isVideo = details.videoState == VideoProfile.STATE_BIDIRECTIONAL
+                    when (c.state) {
+                        Call.STATE_RINGING -> {
+                            eventEngine?.emit(
+                                IslandEvent.IncomingCallRinging(
+                                    id = "call_$callId",
+                                    callId = callId,
+                                    callerDisplayName = resolved.displayName,
+                                    isVideoCall = isVideo,
+                                    contactPhoto = resolved.photoBitmap,
+                                )
+                            )
+                        }
+                        Call.STATE_ACTIVE, Call.STATE_DIALING, Call.STATE_CONNECTING -> {
+                            val dialingNow = c.state == Call.STATE_DIALING || c.state == Call.STATE_CONNECTING
+                            val connectedAt = if (dialingNow) 0L else (details.connectTimeMillis ?: System.currentTimeMillis())
+                            val elapsed = if (dialingNow || connectedAt <= 0L) 0L else ((System.currentTimeMillis() - connectedAt) / 1000L).coerceAtLeast(0L)
+                            eventEngine?.emit(
+                                IslandEvent.CallConnected(
+                                    id = "call_connected_$callId",
+                                    callId = callId,
+                                    callerDisplayName = resolved.displayName,
+                                    durationSeconds = elapsed,
+                                    isDialing = dialingNow,
+                                    connectedAtMs = connectedAt,
+                                    contactPhoto = resolved.photoBitmap,
+                                )
+                            )
+                        }
+                    }
+                }
             }
         })
-    }
-
-    private fun lookupContactName(context: Context, phoneNumber: String): String? {
-        if (phoneNumber.isBlank()) return null
-        if (androidx.core.content.ContextCompat.checkSelfPermission(
-                context,
-                android.Manifest.permission.READ_CONTACTS
-            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            return null
-        }
-        return try {
-            val uri = android.net.Uri.withAppendedPath(
-                android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
-                android.net.Uri.encode(phoneNumber)
-            )
-            val cursor = context.contentResolver.query(
-                uri,
-                arrayOf(android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME),
-                null,
-                null,
-                null
-            )
-            cursor?.use { c ->
-                if (c.moveToFirst()) {
-                    val idx = c.getColumnIndex(android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME)
-                    if (idx >= 0) c.getString(idx) else null
-                } else null
-            }
-        } catch (_: Exception) {
-            null
-        }
     }
 
     override fun onCallRemoved(call: Call) {
         super.onCallRemoved(call)
         val callId = System.identityHashCode(call).toString()
-        callMap.remove(callId)
-        Log.i(TAG, "Call removed: $callId")
-        updateTelecomState()
-
-        val event = IslandEvent.CallEnded(
-            id = "call_ended_$callId",
-            callId = callId
+        val rawHandle = callPhoneNumbers[callId] ?: call.details?.handle?.schemeSpecificPart
+        val resolved = ContactResolver.resolveCaller(
+            context = applicationContext,
+            phoneNumber = rawHandle,
+            fallbackName = callCallerNames[callId] ?: call.details?.callerDisplayName,
         )
-        eventEngine?.emit(event)
-        Log.i(TAG, "Emitted CallEnded for $callId")
+        callCallerNames[callId] = resolved.displayName
+        handleCallDisconnectedOrRemoved(call, callId, resolved.photoBitmap)
+    }
+
+    private fun handleCallDisconnectedOrRemoved(
+        call: Call,
+        callId: String,
+        contactPhoto: android.graphics.Bitmap?
+    ) {
+        callMap.remove(callId)
+        val wasRinging = ringingCallIds.remove(callId)
+        stopIncomingRingtoneIfNoCallsRinging()
+        updateTelecomState()
+        syncProximityProtection()
+
+        if (!handledDisconnectCallIds.add(callId)) {
+            callCallerNames.remove(callId)
+            callPhoneNumbers.remove(callId)
+            return
+        }
+
+        val callerName = callCallerNames.remove(callId)
+            ?: call.details?.callerDisplayName?.takeIf { it.isNotBlank() }
+            ?: call.details?.handle?.schemeSpecificPart
+            ?: "Call"
+        val phoneNumber = callPhoneNumbers.remove(callId)
+            ?: call.details?.handle?.schemeSpecificPart
+        val disconnectCode = call.details?.disconnectCause?.code
+
+        runCatching {
+            val controller = IslandOverlayController.getInstance(applicationContext)
+            controller.stopCallTicker()
+            IslandNotificationListenerService.clearActiveCallKeyIfMatches(callId)
+
+            if (disconnectCode == DisconnectCause.MISSED || (wasRinging && disconnectCode == DisconnectCause.MISSED)) {
+                val nowMs = System.currentTimeMillis()
+                controller.recordMissedCallEmitted(callerName, phoneNumber, nowMs)
+                controller.eventEngine.emit(
+                    IslandEvent.MissedCall(
+                        id = "missed_call_${callId}_$nowMs",
+                        callId = callId,
+                        callerDisplayName = callerName,
+                        phoneNumber = phoneNumber?.takeIf { it.isNotBlank() },
+                        missedAtMs = nowMs,
+                        contactPhoto = contactPhoto
+                    )
+                )
+                controller.collapseIfExpandedCall()
+                Log.i(TAG, "Emitted MissedCall for $callId: caller=$callerName, number=$phoneNumber")
+            } else {
+                val event = IslandEvent.CallEnded(
+                    id = "call_ended_$callId",
+                    callId = callId
+                )
+                controller.eventEngine.emit(event)
+                controller.collapseIfExpandedCall()
+                Log.i(TAG, "Emitted CallEnded for $callId (disconnectCode=$disconnectCode)")
+            }
+        }
+    }
+
+    private fun syncProximityProtection() {
+        val isCallInProgress = callMap.values.any {
+            it.state == Call.STATE_ACTIVE ||
+                it.state == Call.STATE_DIALING ||
+                it.state == Call.STATE_CONNECTING
+        }
+        val route = callAudioState?.route ?: CallAudioState.ROUTE_EARPIECE
+        val isSpeaker = route == CallAudioState.ROUTE_SPEAKER
+        val isBluetooth = route == CallAudioState.ROUTE_BLUETOOTH
+        try {
+            IslandOverlayController.getInstance(applicationContext).updateCallProximityProtection(
+                isCallInProgress = isCallInProgress,
+                isSpeakerOn = isSpeaker,
+                isBluetoothActive = isBluetooth
+            )
+        } catch (_: Exception) {}
+    }
+
+    private fun startIncomingRingtoneAndVibrationIfNeeded() {
+        ringtoneStartRunnable?.let { mainHandler.removeCallbacks(it) }
+        registerRingerControlReceiver()
+
+        // Slight delay allows Telecom's own AsyncRingtonePlayer (when active on some OEMs) to register
+        // an active USAGE_NOTIFICATION_RINGTONE playback configuration so we never double-ring.
+        val runnable = Runnable {
+            ringtoneStartRunnable = null
+            if (ringerSilencedByUser) return@Runnable
+            val stillRinging = callMap.values.any { it.state == Call.STATE_RINGING }
+            if (!stillRinging) return@Runnable
+
+            val audioManager = applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return@Runnable
+            lastRingVolume = runCatching { audioManager.getStreamVolume(AudioManager.STREAM_RING) }.getOrDefault(-1)
+
+            val externalRingtonePlaying = !isOurRingtonePlaying && hasExternalRingtonePlayback(audioManager)
+            when (DialerHeadsUpPolicy.resolveIncomingRingerAction(audioManager.ringerMode, externalRingtonePlaying)) {
+                RingerAction.PLAY_RINGTONE -> {
+                    startDefaultRingtone(audioManager)
+                    val vibrateWhenRinging = runCatching {
+                        Settings.System.getInt(contentResolver, Settings.System.VIBRATE_WHEN_RINGING, 0) == 1
+                    }.getOrDefault(false)
+                    if (vibrateWhenRinging) {
+                        startIncomingVibration()
+                    }
+                }
+                RingerAction.VIBRATE_ONLY -> {
+                    startIncomingVibration()
+                }
+                RingerAction.SILENT -> {
+                    Log.d(TAG, "Incoming ringtone skipped (externalPlaying=$externalRingtonePlaying, ringerMode=${audioManager.ringerMode})")
+                }
+            }
+        }
+        ringtoneStartRunnable = runnable
+        mainHandler.postDelayed(runnable, 150L)
+    }
+
+    private fun hasExternalRingtonePlayback(audioManager: AudioManager): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return runCatching {
+            audioManager.activePlaybackConfigurations.any { config ->
+                config.audioAttributes?.usage == AudioAttributes.USAGE_NOTIFICATION_RINGTONE
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun startDefaultRingtone(audioManager: AudioManager) {
+        if (isOurRingtonePlaying && activeRingtone?.isPlaying == true) return
+        stopActiveRingtoneOnly()
+        try {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE) ?: return
+            val ringtone = RingtoneManager.getRingtone(applicationContext, uri) ?: return
+            ringtone.audioAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                ringtone.isLooping = true
+            }
+            activeRingtone = ringtone
+            isOurRingtonePlaying = true
+            ringtone.play()
+            Log.i(TAG, "Playing incoming ringtone via IslandInCallService (ringerMode=${audioManager.ringerMode})")
+        } catch (e: Exception) {
+            isOurRingtonePlaying = false
+            activeRingtone = null
+            Log.w(TAG, "Failed to start incoming ringtone", e)
+        }
+    }
+
+    private fun startIncomingVibration() {
+        stopIncomingVibrationOnly()
+        try {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            } ?: return
+            if (!vibrator.hasVibrator()) return
+            activeVibrator = vibrator
+            val effect = VibrationEffect.createWaveform(longArrayOf(0L, 1000L, 1000L), 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                vibrator.vibrate(
+                    effect,
+                    VibrationAttributes.Builder()
+                        .setUsage(VibrationAttributes.USAGE_RINGTONE)
+                        .build()
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(
+                    effect,
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                        .build()
+                )
+            }
+            Log.i(TAG, "Started incoming call vibration")
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to start incoming vibration", e)
+        }
+    }
+
+    private fun stopIncomingRingtoneIfNoCallsRinging() {
+        val anyRinging = callMap.values.any { it.state == Call.STATE_RINGING }
+        if (!anyRinging) {
+            stopIncomingRingtoneAndVibration()
+        }
+    }
+
+    private fun stopActiveRingtoneOnly() {
+        try {
+            activeRingtone?.stop()
+        } catch (_: Exception) {}
+        activeRingtone = null
+        isOurRingtonePlaying = false
+    }
+
+    private fun stopIncomingVibrationOnly() {
+        try {
+            activeVibrator?.cancel()
+        } catch (_: Exception) {}
+        activeVibrator = null
+    }
+
+    private fun stopIncomingRingtoneAndVibration() {
+        ringtoneStartRunnable?.let { mainHandler.removeCallbacks(it) }
+        ringtoneStartRunnable = null
+        stopActiveRingtoneOnly()
+        stopIncomingVibrationOnly()
+        unregisterRingerControlReceiver()
+    }
+
+    private fun registerRingerControlReceiver() {
+        if (ringerReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction("android.media.VOLUME_CHANGED_ACTION")
+            addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                applicationContext.registerReceiver(ringerControlReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                applicationContext.registerReceiver(ringerControlReceiver, filter)
+            }
+            ringerReceiverRegistered = true
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to register ringerControlReceiver", e)
+        }
+    }
+
+    private fun unregisterRingerControlReceiver() {
+        if (!ringerReceiverRegistered) return
+        try {
+            applicationContext.unregisterReceiver(ringerControlReceiver)
+        } catch (_: Exception) {}
+        ringerReceiverRegistered = false
     }
 
     /**
@@ -244,21 +619,28 @@ class IslandInCallService : InCallService() {
 
         CallController.syncFromInCallService(isSpeaker, isMuted)
         updateTelecomState()
+        syncProximityProtection()
 
         val activeCall = callMap.values.firstOrNull { it.state == Call.STATE_ACTIVE }
         if (activeCall != null) {
             val callId = System.identityHashCode(activeCall).toString()
             val details = activeCall.details
-            val callerName = details?.callerDisplayName?.takeIf { it.isNotBlank() }
-                ?: details?.handle?.schemeSpecificPart
-                ?: "Unknown"
+            val rawHandle = callPhoneNumbers[callId] ?: details?.handle?.schemeSpecificPart
+            val resolved = ContactResolver.resolveCaller(
+                context = applicationContext,
+                phoneNumber = rawHandle,
+                fallbackName = callCallerNames[callId] ?: details?.callerDisplayName,
+            )
+            val connectedAt = details?.connectTimeMillis ?: System.currentTimeMillis()
+            val elapsed = if (connectedAt > 0L) ((System.currentTimeMillis() - connectedAt) / 1000L).coerceAtLeast(0L) else 0L
             val event = IslandEvent.CallConnected(
                 id = "call_connected_$callId",
                 callId = callId,
-                callerDisplayName = callerName,
-                durationSeconds = 0L,
+                callerDisplayName = resolved.displayName,
+                durationSeconds = elapsed,
                 isDialing = false,
-                connectedAtMs = details?.connectTimeMillis ?: System.currentTimeMillis(),
+                connectedAtMs = connectedAt,
+                contactPhoto = resolved.photoBitmap,
                 isSpeakerOn = isSpeaker,
                 isMuted = isMuted
             )
@@ -275,9 +657,11 @@ class IslandInCallService : InCallService() {
         val canVideo = hasLocalTx || hasRemoteRx
 
         val number = details?.handle?.schemeSpecificPart.orEmpty()
-        val name = details?.callerDisplayName?.takeIf { it.isNotBlank() }
-            ?: number.takeIf { it.isNotBlank() }
-            ?: "Call"
+        val name = ContactResolver.resolveCaller(
+            context = applicationContext,
+            phoneNumber = number,
+            fallbackName = details?.callerDisplayName,
+        ).displayName
 
         val isRinging = p?.state == Call.STATE_RINGING
         val isDialing = p?.state == Call.STATE_DIALING || p?.state == Call.STATE_CONNECTING
@@ -450,6 +834,7 @@ class IslandInCallService : InCallService() {
      * Answers the active ringing call using audio-only video profile.
      */
     fun answerActiveCall(): Boolean {
+        stopIncomingRingtoneAndVibration()
         val ringingCall = callMap.values.firstOrNull { it.state == Call.STATE_RINGING }
             ?: callMap.values.firstOrNull()
         return if (ringingCall != null) {
@@ -466,6 +851,7 @@ class IslandInCallService : InCallService() {
      * Declines the active call (rejecting incoming ringing call without answering, or disconnecting active call).
      */
     fun declineActiveCall(): Boolean {
+        stopIncomingRingtoneAndVibration()
         val ringingCall = callMap.values.firstOrNull { it.state == Call.STATE_RINGING }
         return if (ringingCall != null) {
             ringingCall.reject(false, null)
@@ -488,6 +874,7 @@ class IslandInCallService : InCallService() {
      * Ends the active call directly via call.disconnect().
      */
     fun endActiveCall(): Boolean {
+        stopIncomingRingtoneAndVibration()
         val call = callMap.values.firstOrNull()
         return if (call != null) {
             call.disconnect()
@@ -502,6 +889,7 @@ class IslandInCallService : InCallService() {
      * Answers the specified call by ID.
      */
     fun answerCall(callId: String): Boolean {
+        stopIncomingRingtoneAndVibration()
         val call = callMap[callId]
         return if (call != null) {
             call.answer(VideoProfile.STATE_AUDIO_ONLY)
@@ -516,6 +904,7 @@ class IslandInCallService : InCallService() {
      * Declines/disconnects the specified call by ID.
      */
     fun declineCall(callId: String): Boolean {
+        stopIncomingRingtoneAndVibration()
         val call = callMap[callId]
         return if (call != null) {
             call.disconnect()

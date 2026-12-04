@@ -71,6 +71,14 @@ class IslandPriorityManager(
                     handleCallEnded(event)
                     return@withLock
                 }
+                is IslandEvent.MissedCall -> {
+                    backgroundFallbacks.remove("CALL")
+                    val current = activeEvent
+                    if (current is IslandEvent.IncomingCallRinging || current is IslandEvent.CallEnded) {
+                        activateEventLocked(event)
+                        return@withLock
+                    }
+                }
                 is IslandEvent.UserDismissCurrent -> {
                     dismissActivePresentation(reason = "UserDismissCurrent")
                     return@withLock

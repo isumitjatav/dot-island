@@ -136,6 +136,13 @@ sealed interface IslandEvent {
                 val o = other as CallEnded
                 callId == o.callId
             }
+            is MissedCall -> {
+                val o = other as MissedCall
+                callId == o.callId &&
+                        callerDisplayName == o.callerDisplayName &&
+                        phoneNumber == o.phoneNumber &&
+                        missedAtMs == o.missedAtMs
+            }
             is DeviceUnlocked -> {
                 val o = other as DeviceUnlocked
                 unlockMethod == o.unlockMethod
@@ -330,6 +337,19 @@ sealed interface IslandEvent {
         override val priority: Int = IslandPriority.ACTIVE_TELEPHONY,
         override val timeoutMs: Long = 1500L, // Brief confirmation before fallback
         val callId: String
+    ) : IslandEvent
+
+    data class MissedCall(
+        override val id: String,
+        override val timestamp: Long = System.currentTimeMillis(),
+        override val source: String = "TelephonyEngine",
+        override val priority: Int = IslandPriority.NOTIFICATION,
+        override val timeoutMs: Long = 10_000L,
+        val callId: String,
+        val callerDisplayName: String,
+        val phoneNumber: String? = null,
+        val missedAtMs: Long = System.currentTimeMillis(),
+        val contactPhoto: android.graphics.Bitmap? = null
     ) : IslandEvent
 
     // ==========================================

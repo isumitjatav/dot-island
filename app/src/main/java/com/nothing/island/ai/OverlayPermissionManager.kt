@@ -96,6 +96,29 @@ object OverlayPermissionManager {
     }
 
     /**
+     * Checks if runtime READ_CONTACTS permission has been granted for displaying
+     * saved caller names and photos on incoming, active, and missed calls.
+     */
+    fun hasContactsPermission(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            android.Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * Creates an Intent opening this app's Android system details page (Permissions screen).
+     */
+    fun createAppDetailsSettingsIntent(context: Context): Intent {
+        return Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}")
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    /**
      * Creates an Intent navigating the user directly to Notification Listener Settings.
      */
     fun createNotificationListenerSettingsIntent(): Intent {

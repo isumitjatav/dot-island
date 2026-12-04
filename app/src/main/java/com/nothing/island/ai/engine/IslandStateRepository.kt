@@ -391,6 +391,11 @@ class IslandStateRepository(
                 subtitle = "DISCONNECTED",
                 statusText = "RECENT"
             )
+            is IslandEvent.MissedCall -> PresentationDetails(
+                title = "MISSED CALL",
+                subtitle = event.callerDisplayName,
+                statusText = event.phoneNumber?.takeIf { it.isNotBlank() } ?: "CALL BACK"
+            )
             is IslandEvent.NotificationPosted -> PresentationDetails(
                 title = event.title,
                 subtitle = event.text,

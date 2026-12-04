@@ -17,6 +17,7 @@ data class CallSignal(
     val callType: Int? = null,
     val hasAnswerIntent: Boolean = false,
     val notificationWhenMs: Long? = null,
+    val phoneNumber: String? = null,
 )
 
 enum class CallPhase { INCOMING, DIALING, ONGOING }
@@ -27,6 +28,12 @@ data class CallNotificationInfo(
     val isVideoCall: Boolean,
     val isDialing: Boolean = (phase == CallPhase.DIALING),
     val connectedAtMs: Long = 0L,
+)
+
+data class MissedCallNotificationInfo(
+    val callerDisplayName: String,
+    val phoneNumber: String?,
+    val missedAtMs: Long,
 )
 
 data class RawCallAction<T>(
@@ -154,6 +161,21 @@ object CallNotificationParser {
         )
     }
 
+    fun parse(
+        signal: CallSignal,
+        context: android.content.Context,
+        notificationExtras: android.os.Bundle? = null,
+    ): CallNotificationInfo? {
+        val parsed = parse(signal) ?: return null
+        val resolved = ContactResolver.resolveCaller(
+            context = context,
+            phoneNumber = signal.phoneNumber ?: signal.text ?: signal.title,
+            fallbackName = parsed.callerDisplayName,
+            notificationExtras = notificationExtras,
+        )
+        return parsed.copy(callerDisplayName = resolved.displayName)
+    }
+
     fun parse(signal: CallSignal): CallNotificationInfo? {
         if (signal.category != CATEGORY_CALL) return null
 
@@ -235,5 +257,88 @@ object CallNotificationParser {
         if (isDialing) return 0L
         if (connectedAtMs <= 0L) return 0L
         return ((nowMs - connectedAtMs) / 1000L).coerceAtLeast(0L)
+    }
+
+    fun parseMissedCall(
+        category: String?,
+        packageName: String?,
+        title: String?,
+        text: String?,
+        subText: String?,
+        personUri: String?,
+        incomingAddress: String?,
+        postTimeMs: Long,
+        context: android.content.Context,
+        notificationExtras: android.os.Bundle? = null,
+    ): MissedCallNotificationInfo? {
+        val parsed = parseMissedCall(
+            category = category,
+            packageName = packageName,
+            title = title,
+            text = text,
+            subText = subText,
+            personUri = personUri,
+            incomingAddress = incomingAddress,
+            postTimeMs = postTimeMs,
+        ) ?: return null
+        val resolved = ContactResolver.resolveCaller(
+            context = context,
+            phoneNumber = parsed.phoneNumber ?: personUri ?: incomingAddress,
+            fallbackName = parsed.callerDisplayName,
+            notificationExtras = notificationExtras,
+        )
+        return parsed.copy(
+            callerDisplayName = resolved.displayName,
+            phoneNumber = parsed.phoneNumber ?: resolved.normalizedPhone,
+        )
+    }
+
+    /**
+     * Parses a system dialer missed-call notification into [MissedCallNotificationInfo].
+     */
+    fun parseMissedCall(
+        category: String?,
+        packageName: String?,
+        title: String?,
+        text: String?,
+        subText: String?,
+        personUri: String?,
+        incomingAddress: String?,
+        postTimeMs: Long,
+    ): MissedCallNotificationInfo? {
+        val cleanTitle = title?.trim().orEmpty()
+        val cleanText = text?.trim().orEmpty()
+        val cleanSub = subText?.trim().orEmpty()
+        val combinedLower = "$cleanTitle $cleanText $cleanSub".lowercase()
+
+        val isMissedCategory = category == "missed_call"
+        val isDialerMissedText = packageName in DialerHeadsUpPolicy.DIALER_PACKAGES &&
+            combinedLower.contains("missed")
+        if (!isMissedCategory && !isDialerMissedText) return null
+
+        val rawUriPhone = sequenceOf(incomingAddress, personUri)
+            .mapNotNull { candidate ->
+                candidate?.trim()?.removePrefix("tel:")?.trim()?.takeIf { it.isNotBlank() }
+            }
+            .firstOrNull()
+        val phoneRegex = Regex("""\+?\d[\d\s\-().]{5,}\d""")
+        val extractedPhone = rawUriPhone
+            ?: phoneRegex.find(cleanText)?.value?.trim()
+            ?: phoneRegex.find(cleanTitle)?.value?.trim()
+            ?: phoneRegex.find(cleanSub)?.value?.trim()
+
+        val genericMissedHeader = Regex("""^(missed\s*call(s)?|\d+\s+missed\s*calls?)$""", RegexOption.IGNORE_CASE)
+        val callerDisplayName = when {
+            cleanTitle.isNotBlank() && !genericMissedHeader.matches(cleanTitle) -> cleanTitle
+            cleanText.isNotBlank() && !genericMissedHeader.matches(cleanText) -> cleanText
+            !extractedPhone.isNullOrBlank() -> extractedPhone
+            else -> "Missed Call"
+        }
+
+        return MissedCallNotificationInfo(
+            callerDisplayName = callerDisplayName,
+            phoneNumber = extractedPhone,
+            missedAtMs = postTimeMs,
+        )
     }
 }

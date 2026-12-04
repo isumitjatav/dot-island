@@ -390,6 +390,7 @@ class IslandNotificationListenerService : NotificationListenerService() {
         com.nothing.island.ai.telephony.CallController.resetCallStates()
         val controller = IslandOverlayController.getInstance(applicationContext)
         controller.stopCallTicker()
+        controller.updateCallProximityProtection(isCallInProgress = false)
         controller.eventEngine.emit(
             IslandEvent.CallEnded(id = "call_end_$key", callId = key)
         )
@@ -507,18 +508,22 @@ class IslandNotificationListenerService : NotificationListenerService() {
                     callType = callTypeExtra,
                     hasAnswerIntent = callStyleAnswer != null,
                     notificationWhenMs = notificationWhenMs,
-                )
+                    phoneNumber = callPersonUri,
+                ),
+                context = applicationContext,
+                notificationExtras = extras,
             )
             if (callInfo != null) {
                 val controller = IslandOverlayController.getInstance(applicationContext)
                 val callPrefs = controller.preferencesRepository.liveCallPreferences.value
 
-                val callPhoto: Bitmap? = CallerPhotoResolver.resolve(
+                val resolvedCallContact = com.nothing.island.ai.telephony.ContactResolver.resolveCaller(
                     context = applicationContext,
-                    callerDisplayName = callInfo.callerDisplayName,
-                    phoneNumberOrUri = callPersonUri,
+                    phoneNumber = callPersonUri ?: callInfo.callerDisplayName,
+                    fallbackName = callInfo.callerDisplayName,
                     notificationExtras = extras,
                 )
+                val callPhoto: Bitmap? = resolvedCallContact.photoBitmap
                 activeCallPhoto = callPhoto
 
                 val registeredActions = CallActionRegistry.CallActions(
@@ -594,6 +599,7 @@ class IslandNotificationListenerService : NotificationListenerService() {
                                 isDialing = true,
                                 connectedAtMs = 0L,
                             )
+                            controller.updateCallProximityProtection(isCallInProgress = true)
                             if (callPrefs.autoExpandCall) {
                                 controller.expandCall()
                             }
@@ -636,6 +642,7 @@ class IslandNotificationListenerService : NotificationListenerService() {
                                 isDialing = false,
                                 connectedAtMs = callInfo.connectedAtMs,
                             )
+                            controller.updateCallProximityProtection(isCallInProgress = true)
                             Log.i(TAG, "R9 call connected (when=${callInfo.connectedAtMs}, initialSec=$initialDurationSeconds): ${callInfo.callerDisplayName}")
                         }
                     }
@@ -645,6 +652,52 @@ class IslandNotificationListenerService : NotificationListenerService() {
 
             // 1. Silent check: Do not emit alerts for historical notifications cataloged at connection time
             val isHistorical = isHistorical(key)
+
+            val missedCallInfo = CallNotificationParser.parseMissedCall(
+                category = sbn.notification.category,
+                packageName = sbn.packageName,
+                title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: callPersonName,
+                text = callTextExtra,
+                subText = callSubTextExtra,
+                personUri = callPersonObj?.uri,
+                incomingAddress = extras?.getString("android.telecom.extra.INCOMING_CALL_ADDRESS"),
+                postTimeMs = postTime,
+                context = applicationContext,
+                notificationExtras = extras,
+            )
+            if (missedCallInfo != null) {
+                if (!isHistorical) {
+                    val controller = IslandOverlayController.getInstance(applicationContext)
+                    if (controller.shouldEmitMissedCallFromNotification(
+                            caller = missedCallInfo.callerDisplayName,
+                            phoneNumber = missedCallInfo.phoneNumber,
+                            timestampMs = missedCallInfo.missedAtMs,
+                        )
+                    ) {
+                        val missedPhoto = com.nothing.island.ai.telephony.ContactResolver.resolveCaller(
+                            context = applicationContext,
+                            phoneNumber = callPersonUri ?: missedCallInfo.phoneNumber,
+                            fallbackName = missedCallInfo.callerDisplayName,
+                            notificationExtras = extras,
+                        ).photoBitmap
+                        controller.stopCallTicker()
+                        controller.updateCallProximityProtection(isCallInProgress = false)
+                        controller.eventEngine.emit(
+                            IslandEvent.MissedCall(
+                                id = "missed_notif_$key",
+                                callId = key,
+                                callerDisplayName = missedCallInfo.callerDisplayName,
+                                phoneNumber = missedCallInfo.phoneNumber,
+                                missedAtMs = missedCallInfo.missedAtMs,
+                                contactPhoto = missedPhoto,
+                            )
+                        )
+                        controller.collapseIfExpandedCall()
+                        Log.i(TAG, "Missed call notification routed to island: caller=${missedCallInfo.callerDisplayName}, number=${missedCallInfo.phoneNumber}")
+                    }
+                }
+                return@launch
+            }
 
             // Suppress telecom/dialer notifications from spawning a duplicate generic message pill
             val isTelecomOrCall = sbn.notification.category == Notification.CATEGORY_CALL ||

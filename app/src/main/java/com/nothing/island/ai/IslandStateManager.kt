@@ -135,7 +135,8 @@ class IslandStateManager(
     ): ExpandedViewType {
         val isCall = activeEvent is IslandEvent.IncomingCallRinging ||
                 activeEvent is IslandEvent.CallConnected ||
-                activeEvent is IslandEvent.CallEnded
+                activeEvent is IslandEvent.CallEnded ||
+                activeEvent is IslandEvent.MissedCall
         val isMedia = currentTrack != null && currentTrack.isPlaying
         return resolveTapDestination(
             isCallActive = isCall,

@@ -182,4 +182,53 @@ class CallNotificationParserUnitTest {
         )
         assertEquals(CallPhase.INCOMING, info?.phase)
     }
+
+    @Test
+    fun parseMissedCall_extractsCallerNameAndPhoneNumber() {
+        val missed = CallNotificationParser.parseMissedCall(
+            category = "missed_call",
+            packageName = "com.google.android.dialer",
+            title = "Missed call",
+            text = "Alex Rivera (+1 555 234 5678)",
+            subText = null,
+            personUri = "tel:+15552345678",
+            incomingAddress = null,
+            postTimeMs = 1_700_000_000_000L,
+        )
+        assertEquals("Alex Rivera (+1 555 234 5678)", missed?.callerDisplayName)
+        assertEquals("+15552345678", missed?.phoneNumber)
+        assertEquals(1_700_000_000_000L, missed?.missedAtMs)
+    }
+
+    @Test
+    fun parseMissedCall_ignoresRegularMessagingNotification() {
+        val nonCall = CallNotificationParser.parseMissedCall(
+            category = "msg",
+            packageName = "com.whatsapp",
+            title = "Alex",
+            text = "I missed the train",
+            subText = null,
+            personUri = null,
+            incomingAddress = null,
+            postTimeMs = 1_700_000_000_000L,
+        )
+        assertNull(nonCall)
+    }
+
+    @Test
+    fun contactResolver_normalizesIndianAndCountryCodePhoneVariants() {
+        val fromPlus91 = ContactResolver.normalizePhoneCandidates("+91 98765-43210")
+        assertTrue(fromPlus91.contains("+919876543210"))
+        assertTrue(fromPlus91.contains("9876543210"))
+        assertTrue(fromPlus91.contains("09876543210"))
+
+        val fromLocal10 = ContactResolver.normalizePhoneCandidates("9876543210")
+        assertTrue(fromLocal10.contains("9876543210"))
+        assertTrue(fromLocal10.contains("+919876543210"))
+        assertTrue(fromLocal10.contains("09876543210"))
+
+        val fromTelUri = ContactResolver.normalizePhoneCandidates("tel:%2B919876543210")
+        assertTrue(fromTelUri.contains("+919876543210"))
+        assertTrue(fromTelUri.contains("9876543210"))
+    }
 }

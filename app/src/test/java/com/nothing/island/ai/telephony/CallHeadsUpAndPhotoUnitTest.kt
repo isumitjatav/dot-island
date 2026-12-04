@@ -269,4 +269,90 @@ class CallHeadsUpAndPhotoUnitTest {
         )
         assertFalse(dialingEvent.hasIdenticalBusinessPayload(connectedAtZeroEvent))
     }
+
+    @Test
+    fun ringerPolicy_neverDoubleRingsAndRespectsRingerModes() {
+        assertEquals(
+            RingerAction.PLAY_RINGTONE,
+            DialerHeadsUpPolicy.resolveIncomingRingerAction(
+                ringerMode = android.media.AudioManager.RINGER_MODE_NORMAL,
+                isSystemRingtoneAlreadyPlaying = false,
+            )
+        )
+        assertEquals(
+            RingerAction.VIBRATE_ONLY,
+            DialerHeadsUpPolicy.resolveIncomingRingerAction(
+                ringerMode = android.media.AudioManager.RINGER_MODE_VIBRATE,
+                isSystemRingtoneAlreadyPlaying = false,
+            )
+        )
+        assertEquals(
+            RingerAction.SILENT,
+            DialerHeadsUpPolicy.resolveIncomingRingerAction(
+                ringerMode = android.media.AudioManager.RINGER_MODE_SILENT,
+                isSystemRingtoneAlreadyPlaying = false,
+            )
+        )
+        assertEquals(
+            RingerAction.SILENT,
+            DialerHeadsUpPolicy.resolveIncomingRingerAction(
+                ringerMode = android.media.AudioManager.RINGER_MODE_NORMAL,
+                isSystemRingtoneAlreadyPlaying = true,
+            )
+        )
+    }
+
+    @Test
+    fun proximityPolicies_protectEarpieceCallsAndReleaseForSpeakerOrIdle() {
+        assertTrue(
+            DialerHeadsUpPolicy.shouldHoldProximityWakeLock(
+                isCallInProgress = true,
+                isSpeakerOn = false,
+                isBluetoothActive = false,
+            )
+        )
+        assertFalse(
+            DialerHeadsUpPolicy.shouldHoldProximityWakeLock(
+                isCallInProgress = true,
+                isSpeakerOn = true,
+                isBluetoothActive = false,
+            )
+        )
+        assertFalse(
+            DialerHeadsUpPolicy.shouldHoldProximityWakeLock(
+                isCallInProgress = true,
+                isSpeakerOn = false,
+                isBluetoothActive = true,
+            )
+        )
+        assertFalse(
+            DialerHeadsUpPolicy.shouldHoldProximityWakeLock(
+                isCallInProgress = false,
+                isSpeakerOn = false,
+                isBluetoothActive = false,
+            )
+        )
+
+        assertTrue(
+            DialerHeadsUpPolicy.shouldBlockTouchForProximity(
+                isCallInProgress = true,
+                isExpandedCall = true,
+                isProximityNear = true,
+            )
+        )
+        assertFalse(
+            DialerHeadsUpPolicy.shouldBlockTouchForProximity(
+                isCallInProgress = true,
+                isExpandedCall = true,
+                isProximityNear = false,
+            )
+        )
+        assertFalse(
+            DialerHeadsUpPolicy.shouldBlockTouchForProximity(
+                isCallInProgress = false,
+                isExpandedCall = false,
+                isProximityNear = true,
+            )
+        )
+    }
 }

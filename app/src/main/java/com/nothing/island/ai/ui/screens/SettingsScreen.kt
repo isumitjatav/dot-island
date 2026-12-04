@@ -1,8 +1,15 @@
 package com.nothing.island.ai.ui.screens
 
+import android.Manifest
 import android.content.Context
 import android.os.Build
 import android.os.PowerManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -117,14 +124,47 @@ fun SettingsScreen(
     }
 
     // Live permission states
-    val hasOverlay = OverlayPermissionManager.hasOverlayPermission(context)
-    val hasNotificationListener = OverlayPermissionManager.hasNotificationListenerPermission(context)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasOverlay by remember { mutableStateOf(OverlayPermissionManager.hasOverlayPermission(context)) }
+    var hasNotificationListener by remember { mutableStateOf(OverlayPermissionManager.hasNotificationListenerPermission(context)) }
+    var hasContacts by remember { mutableStateOf(OverlayPermissionManager.hasContactsPermission(context)) }
     val isNotificationListenerConnected by IslandNotificationListenerService.connectionState.collectAsState()
 
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-    val isIgnoringBatteryOptimizations = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-        powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: false
-    } else true
+    var isIgnoringBatteryOptimizations by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+            } else true
+        )
+    }
+
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val resolved = granted || OverlayPermissionManager.hasContactsPermission(context)
+        hasContacts = resolved
+        if (!resolved) {
+            runCatching {
+                context.startActivity(OverlayPermissionManager.createAppDetailsSettingsIntent(context))
+            }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasOverlay = OverlayPermissionManager.hasOverlayPermission(context)
+                hasNotificationListener = OverlayPermissionManager.hasNotificationListenerPermission(context)
+                hasContacts = OverlayPermissionManager.hasContactsPermission(context)
+                isIgnoringBatteryOptimizations = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+                } else true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Column(
         modifier = modifier
@@ -232,6 +272,16 @@ fun SettingsScreen(
                     isGranted = isIgnoringBatteryOptimizations,
                     onGrant = {
                         OverlayPermissionManager.launchBatteryOptimizationSettings(context)
+                    }
+                )
+
+                // Contacts Access
+                PermissionRow(
+                    title = "Contacts Access",
+                    subtitle = if (hasContacts) "Granted — saved caller names & photos active" else "Shows saved contact names & photos on incoming, active, and missed calls",
+                    isGranted = hasContacts,
+                    onGrant = {
+                        contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
                     }
                 )
             }
