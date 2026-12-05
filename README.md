@@ -65,8 +65,18 @@ Dot Island turns the camera punch-hole on Android 10+ devices into a responsive,
 ## 3-Step Installation & Setup
 
 1. **Download Signed APK (or Track in Obtainium):** Grab `DotIsland-v1.3.1.apk` from the **[Latest GitHub Release](https://github.com/isumitjatav/dot-island/releases/latest)**, or paste `https://github.com/isumitjatav/dot-island` into **[Obtainium](https://obtainium.imranr.dev/)** for automatic release tracking.
-2. **Grant Core Permissions:** Allow installation from your browser, open **Dot Island**, and enable **Display over other apps** and **Notification access** *(optional: enable Accessibility for top-bar anchoring/screenshot actions, or Contacts/Phone permissions for caller lookup and in-capsule calling)*.
-3. **Calibrate & Start:** Open **Studios → Geometry Calibration** (or use Onboarding) to choose **Punch-Hole** or **Waterdrop** preset, fine-tune alignment around your cutout, and tap **Start Dot Island**.
+2. **Grant Core Permissions:** Allow installation from your browser, open **Dot Island**, and enable **Display over other apps** and **Notification access** *(on Android 13+, if restricted, open **App info → ⋮ → Allow restricted settings**; optional: Accessibility or Contacts/Phone permissions for caller lookup & in-capsule calling)*.
+3. **Calibrate & Start:** Use Home, **Settings**, or **Studios → Geometry Calibration** to pick **Punch-Hole** or **Waterdrop**, toggle **Expanded Card U-Notch** if desired, and tap **Start Dot Island**.
+
+### Optional: Auto-Silence System Heads-Up Pop-Ups (ADB or Shizuku)
+
+To prevent duplicate Android heads-up banners while Dot Island shows notifications, open **Settings → Auto-Silence Pop-Ups** to authorize via **Shizuku**, or grant `WRITE_SECURE_SETTINGS` once from a PC over ADB:
+
+```bash
+adb shell pm grant com.nothing.island.ai android.permission.WRITE_SECURE_SETTINGS
+```
+
+*(Note: If Android 13–15 blocks sideloaded Notification/Accessibility access before granting via Settings, run `adb shell appops set com.nothing.island.ai ACCESS_RESTRICTED_SETTINGS allow` or tap **App info → ⋮ → Allow restricted settings**.)*
 
 ---
 

@@ -2039,14 +2039,20 @@
         </div>
         <div class="card" data-reveal>
           <div class="step-num">STEP 02</div>
-          <h3>Grant Core Permissions</h3>
-          <p>Enable <strong>Display over other apps</strong> and <strong>Notification access</strong> (plus optional Accessibility for global screenshots).</p>
+          <h3>Grant Permissions (Android 13+ Tip)</h3>
+          <p>Enable <strong>Display over other apps</strong> and <strong>Notification access</strong>. On Android 13+, tap <strong>App info → ⋮ → Allow restricted settings</strong> if greyed out.</p>
         </div>
         <div class="card" data-reveal>
           <div class="step-num">STEP 03</div>
           <h3>Calibrate &amp; Launch</h3>
-          <p>Open <strong>Studios → Geometry Calibration</strong> to align around your punch-hole and tap <strong>Start Dot Island</strong>.</p>
+          <p>Pick <strong>Punch-Hole</strong> or <strong>Waterdrop</strong>, toggle <strong>Expanded Card U-Notch</strong> on Home or Settings, and tap <strong>Start Dot Island</strong>.</p>
         </div>
+      </div>
+      <div class="card" style="margin-top:16px;" data-reveal>
+        <div class="step-num">OPTIONAL • PREVENT DOUBLE BANNERS VIA PC ADB OR SHIZUKU</div>
+        <h3 style="margin-bottom:8px;">Auto-Silence Duplicate System Heads-Up Alerts</h3>
+        <p style="margin-bottom:10px;">Authorize in <strong>Settings → Auto-Silence Pop-Ups</strong> using Shizuku, or grant once over PC ADB so Android hides redundant floating banners while Dot Island displays them:</p>
+        <code style="display:block;padding:10px 12px;border-radius:10px;background:#0a0a0c;border:1px solid var(--border);font-size:0.74rem;overflow-x:auto;">adb shell pm grant com.nothing.island.ai android.permission.WRITE_SECURE_SETTINGS</code>
       </div>
     </section>
   </main>
