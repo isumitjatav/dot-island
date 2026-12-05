@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Dot Island — Dynamic Capsule, Live Activities &amp; Reactive Pixel Companions for Android</title>
-  <meta name="description" content="Interactive Dynamic Capsule, 3-state Call UI, Live Music &amp; Charging Pills, and reactive pixel companions (DotCat, GlyphOrb, TapeBuddy) for Android 10+. 100% on-device." />
+  <meta name="description" content="Interactive Dynamic Capsule, 3-state Call UI, Live Music &amp; Charging Pills, Punch-Hole &amp; Waterdrop support, and Matrix Dot Cat + 11 Chibi Anime companions for Android 10+. 100% on-device." />
   <meta name="theme-color" content="#000000" />
   <style>
     :root {
@@ -446,6 +446,30 @@
       transform: translateX(-50%);
     }
 
+    .phone-screen[data-cutout="waterdrop"] .camera-lens {
+      top: 0;
+      left: 50%;
+      width: 58px;
+      height: 27px;
+      border-radius: 0 0 24px 24px;
+      background: #000000;
+      box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.16);
+      transform: translateX(-50%);
+    }
+
+    .phone-screen[data-cutout="waterdrop"] .camera-lens::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: 6px;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      transform: translateX(-50%);
+      background: radial-gradient(circle at 38% 35%, #232738 0%, #09090c 60%, #000000 100%);
+      box-shadow: inset 0 0 2px rgba(255, 255, 255, 0.28);
+    }
+
     /* Live Morphing Dot Island Capsule */
     .island-anchor {
       position: absolute;
@@ -457,7 +481,11 @@
       justify-content: center;
       width: 274px;
       pointer-events: none;
-      transition: left 360ms var(--ease-spring), transform 360ms var(--ease-spring);
+      transition: top 360ms var(--ease-spring), left 360ms var(--ease-spring), transform 360ms var(--ease-spring);
+    }
+
+    .phone-screen[data-cutout="waterdrop"] .island-anchor {
+      top: 0;
     }
 
     .phone-screen[data-cutout="left"] .island-anchor {
@@ -543,6 +571,29 @@
 
     .phone-screen[data-cutout="wide"] .capsule[data-mode="dotcat"] {
       width: 124px;
+    }
+
+    .phone-screen[data-cutout="waterdrop"] .capsule[data-mode="dotcat"] {
+      width: 152px;
+      height: 38px;
+      border-radius: 4px 4px 20px 20px;
+      border-top-color: transparent;
+      padding: 0 10px;
+    }
+
+    .phone-screen[data-cutout="waterdrop"] .capsule[data-mode="alerts"],
+    .phone-screen[data-cutout="waterdrop"] .capsule[data-mode="music"],
+    .phone-screen[data-cutout="waterdrop"] .capsule[data-mode="charging"],
+    .phone-screen[data-cutout="waterdrop"] .capsule[data-mode="earbuds"],
+    .phone-screen[data-cutout="waterdrop"] .capsule[data-mode="call"] {
+      border-radius: 8px 8px 20px 20px;
+      border-top-color: transparent;
+      padding-top: 38px;
+    }
+
+    .phone-screen[data-cutout="waterdrop"] .cat-perch {
+      top: 10px;
+      right: -24px;
     }
 
     /* Expanded 350x210 aspect U-notch cards (with 42dp top clearance) */
@@ -1602,6 +1653,7 @@
             <button class="tab-btn" role="tab" aria-selected="true" data-cutout="center">Center Punch-Hole</button>
             <button class="tab-btn" role="tab" aria-selected="false" data-cutout="left">Left Punch-Hole</button>
             <button class="tab-btn" role="tab" aria-selected="false" data-cutout="wide">Wide Pill</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-cutout="waterdrop">Waterdrop</button>
           </div>
           <div class="oem-strip" aria-label="Supported Android skins">
             <span class="oem-chip">Nothing OS</span>
@@ -1840,21 +1892,33 @@
           </div>
         </article>
 
-        <!-- Reactive Pixel Companions -->
+        <!-- Reactive Pixel & Chibi Anime Companions -->
         <article class="card span-3" data-reveal>
           <div class="card-top">
-            <span class="card-pill">02 • MASCOT STUDIO</span>
+            <span class="card-pill">02 • 12 COMPANIONS</span>
             <span class="arrow-lift">↗</span>
           </div>
-          <h3>Reactive Pixel Companions</h3>
-          <p>Lightweight Compose <code>Canvas</code> mascots react to idle, music playback, active calls, charging, and taps.</p>
+          <h3>Matrix Dot Cat &amp; Chibi Anime Companions</h3>
+          <p>Lightweight Compose <code>Canvas</code> companions with 1dp AMOLED rim-lighting react to idle, music <code>^ ^</code>, charging <code>&gt; &lt;</code>, calls, and taps.</p>
           <div class="mini-demo mascot-stage">
             <div class="mascot-pills" id="mascotPicker">
-              <button class="mascot-chip active" data-mascot="DotCat">DotCat</button>
-              <button class="mascot-chip" data-mascot="GlyphOrb">GlyphOrb</button>
-              <button class="mascot-chip" data-mascot="TapeBuddy">TapeBuddy</button>
+              <button class="mascot-chip active" data-mascot="MATRIX_DOT_CAT">Matrix Dot Cat</button>
+              <button class="mascot-chip" data-mascot="KITSUNE_SHRINE">Kitsune</button>
+              <button class="mascot-chip" data-mascot="NEKO_CAFE">Neko Café</button>
+              <button class="mascot-chip" data-mascot="CYBER_NETRUNNER">Netrunner</button>
+              <button class="mascot-chip" data-mascot="MECHA_PILOT">Mecha Pilot</button>
+              <button class="mascot-chip" data-mascot="MAGICAL_STAR_GIRL">Star Girl</button>
+              <button class="mascot-chip" data-mascot="SAMURAI_RONIN">Samurai</button>
+              <button class="mascot-chip" data-mascot="SHINOBI_SHADOW">Shinobi</button>
+              <button class="mascot-chip" data-mascot="ALCHEMIST_WITCH">Alchemist Witch</button>
+              <button class="mascot-chip" data-mascot="ONI_HORNED">Oni Horned</button>
+              <button class="mascot-chip" data-mascot="SPACE_ASTRONAUT">Astronaut</button>
+              <button class="mascot-chip" data-mascot="LOFI_STUDY">Lo-Fi Study</button>
             </div>
-            <div class="mascot-canvas" id="mascotMiniBox"></div>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex-shrink:0;">
+              <div class="mascot-canvas" id="mascotMiniBox"></div>
+              <span id="mascotArchetypeTag" style="font-family:var(--mono);font-size:0.56rem;color:var(--muted);">Dot-Matrix Cat</span>
+            </div>
           </div>
         </article>
 
@@ -1889,7 +1953,7 @@
             <a href="privacy.html" class="arrow-lift" aria-label="Read Privacy Policy">↗</a>
           </div>
           <h3>100% On-Device, No INTERNET Permission</h3>
-          <p><code>android.permission.INTERNET</code> is omitted from the release manifest — zero network trackers, zero analytics, and 429 passing unit tests. <a href="privacy.html" style="color:#fff;text-decoration:underline;">Read policy</a>.</p>
+          <p><code>android.permission.INTERNET</code> is omitted from the release manifest — zero network trackers, zero analytics, and 438 passing unit tests. <a href="privacy.html" style="color:#fff;text-decoration:underline;">Read policy</a>.</p>
         </article>
       </div>
     </section>
@@ -2104,7 +2168,9 @@
       initSlidingTabs("cutoutTabs", btn => {
         const pos = btn.getAttribute("data-cutout");
         phoneScreen.setAttribute("data-cutout", pos);
-        const label = pos === "left" ? "Left Punch-Hole" : (pos === "wide" ? "Wide Pill" : "Center Punch-Hole");
+        const label = pos === "left"
+          ? "Left Punch-Hole"
+          : (pos === "wide" ? "Wide Pill" : (pos === "waterdrop" ? "Waterdrop / U-Notch" : "Center Punch-Hole"));
         simHint.textContent = "Cutout: " + label + " • Tap capsule or pills";
       });
 
@@ -2125,7 +2191,7 @@
       const alertsFooterLabel = document.getElementById("alertsFooterLabel");
       const sampleAlerts = [
         { id: "a1", app: "WHATSAPP", badge: "W", title: "Aarav", body: "Dot Island v1.3.1 feels super snappy!", time: "NOW" },
-        { id: "a2", app: "GITHUB", badge: "G", title: "v1.3.1 Checks", body: "429 unit tests passed • No INTERNET", time: "1m ago" }
+        { id: "a2", app: "GITHUB", badge: "G", title: "v1.3.1 Checks", body: "438 unit tests passed • No INTERNET", time: "1m ago" }
       ];
       let alertsState = sampleAlerts.map(a => Object.assign({}, a));
       let focusedAlertId = null;
@@ -2327,19 +2393,68 @@
         track.addEventListener("pointercancel", () => { dragging = false; });
       }
 
-      // Mini Mascot Switcher
+      // Mini Companion Switcher (Matrix Dot Cat + 11 Chibi Anime Characters)
       const mascotBox = document.getElementById("mascotMiniBox");
+      const mascotTag = document.getElementById("mascotArchetypeTag");
       const mascotChips = Array.from(document.querySelectorAll(".mascot-chip"));
-      const mascotSvgs = {
-        DotCat: '<svg width="24" height="22" viewBox="0 0 11 10"><rect x="1" y="0" width="1" height="1" fill="#fff"/><rect x="7" y="0" width="1" height="1" fill="#fff"/><rect x="1" y="2" width="7" height="5" fill="#fff"/><rect x="3" y="3" width="1" height="1" fill="#d71921"/><rect x="5" y="3" width="1" height="1" fill="#d71921"/></svg>',
-        GlyphOrb: '<svg width="24" height="24" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.2" fill="none" stroke="#fff" stroke-width="1.4" stroke-dasharray="2 1.4"/><circle cx="6" cy="6" r="1.5" fill="#d71921"/></svg>',
-        TapeBuddy: '<svg width="28" height="20" viewBox="0 0 14 10"><rect x="1" y="1" width="12" height="8" rx="2" fill="none" stroke="#fff" stroke-width="1.2"/><circle cx="4.5" cy="5" r="1.6" fill="#d71921"/><circle cx="9.5" cy="5" r="1.6" fill="#fff"/></svg>'
+      const mascotData = {
+        MATRIX_DOT_CAT: {
+          tag: "Dot-Matrix Cat",
+          svg: '<svg width="26" height="24" viewBox="0 0 11 10"><rect x="1" y="0" width="1" height="1" fill="#fff"/><rect x="7" y="0" width="1" height="1" fill="#fff"/><rect x="1" y="2" width="7" height="5" fill="#fff"/><rect x="3" y="3" width="1" height="1" fill="#d71921"/><rect x="5" y="3" width="1" height="1" fill="#d71921"/></svg>'
+        },
+        KITSUNE_SHRINE: {
+          tag: "Shrine Spirit",
+          svg: '<svg width="28" height="28" viewBox="0 0 28 28"><polygon points="6,11 9,3 12,10" fill="#fff"/><polygon points="22,11 19,3 16,10" fill="#fff"/><polygon points="8.5,5 9,3 10.5,5" fill="#d71921"/><polygon points="19.5,5 19,3 17.5,5" fill="#d71921"/><ellipse cx="14" cy="14" rx="8.5" ry="7.5" fill="#fff"/><circle cx="11" cy="14.5" r="1.2" fill="#141414"/><circle cx="17" cy="14.5" r="1.2" fill="#141414"/><circle cx="14" cy="22.5" r="1.8" fill="#ffd60a"/></svg>'
+        },
+        NEKO_CAFE: {
+          tag: "Maid Café",
+          svg: '<svg width="28" height="28" viewBox="0 0 28 28"><polygon points="6,12 8,5 12,10" fill="#2d2228" stroke="#ff80ab" stroke-width="1"/><polygon points="22,12 20,5 16,10" fill="#2d2228" stroke="#ff80ab" stroke-width="1"/><ellipse cx="14" cy="15" rx="8" ry="7.2" fill="#fff1e6" stroke="#ff80ab" stroke-width="1"/><path d="M6.5 13 Q14 8 21.5 13 Z" fill="#2d2228"/><circle cx="11" cy="15.5" r="1.1" fill="#141414"/><circle cx="17" cy="15.5" r="1.1" fill="#141414"/><polygon points="11,22 14,23.5 11,25" fill="#ff80ab"/><polygon points="17,22 14,23.5 17,25" fill="#ff80ab"/></svg>'
+        },
+        CYBER_NETRUNNER: {
+          tag: "Netrunner",
+          svg: '<svg width="28" height="28" viewBox="0 0 28 28"><ellipse cx="14" cy="14" rx="8.5" ry="7.5" fill="#1a1d29" stroke="#00e5ff" stroke-width="1.2"/><rect x="7.5" y="12.5" width="13" height="3.6" rx="1.8" fill="#00e5ff"/><rect x="23" y="4" width="2.4" height="2.4" fill="#00e5ff"/><rect x="9.5" y="21.5" width="9" height="4" rx="2" fill="#1a1d29" stroke="#00e5ff" stroke-width="1"/></svg>'
+        },
+        MECHA_PILOT: {
+          tag: "Ace Unit",
+          svg: '<svg width="28" height="28" viewBox="0 0 28 28"><polygon points="14,10 6,3 11,9" fill="#ffd60a"/><polygon points="14,10 22,3 17,9" fill="#ffd60a"/><rect x="6" y="8" width="16" height="13" rx="6" fill="#f5f7fa"/><polygon points="8,13 13,14 13,16 8,15.5" fill="#ffd60a"/><polygon points="20,13 15,14 15,16 20,15.5" fill="#ffd60a"/><rect x="11" y="21.5" width="6" height="3.5" rx="1.5" fill="#d71921"/></svg>'
+        },
+        MAGICAL_STAR_GIRL: {
+          tag: "Star Idol",
+          svg: '<svg width="28" height="28" viewBox="0 0 28 28"><ellipse cx="6" cy="16" rx="2.5" ry="5" fill="#ff9ebb"/><ellipse cx="22" cy="16" rx="2.5" ry="5" fill="#ff9ebb"/><ellipse cx="14" cy="14.5" rx="7.8" ry="7.2" fill="#fff1e6" stroke="#ffc1d9" stroke-width="1"/><path d="M6.5 13 Q14 7.5 21.5 13 Z" fill="#ff9ebb"/><circle cx="11.2" cy="15.2" r="1.1" fill="#141414"/><circle cx="16.8" cy="15.2" r="1.1" fill="#141414"/><circle cx="19" cy="10" r="2" fill="#ffd60a"/></svg>'
+        },
+        SAMURAI_RONIN: {
+          tag: "Blade Master",
+          svg: '<svg width="28" height="28" viewBox="0 0 28 28"><ellipse cx="14" cy="5.5" rx="3" ry="2.2" fill="#232630" stroke="#b0bec5" stroke-width="1"/><ellipse cx="14" cy="14" rx="8" ry="7" fill="#f5efe6" stroke="#b0bec5" stroke-width="1"/><path d="M6.5 12 Q14 7 21.5 12 Z" fill="#232630"/><circle cx="11.2" cy="14.5" r="1.1" fill="#141414"/><circle cx="16.8" cy="14.5" r="1.1" fill="#141414"/><rect x="8.5" y="20.5" width="11" height="3.5" rx="1.5" fill="#d71921"/></svg>'
+        },
+        SHINOBI_SHADOW: {
+          tag: "Night Ninja",
+          svg: '<svg width="28" height="28" viewBox="0 0 28 28"><ellipse cx="14" cy="14" rx="8.2" ry="7.4" fill="#181a20" stroke="#90a4ae" stroke-width="1.2"/><rect x="8.2" y="11.5" width="11.6" height="4.2" rx="1.6" fill="#f3e9df"/><rect x="7" y="8.8" width="14" height="2.4" rx="1" fill="#90a4ae"/><circle cx="11.4" cy="13.6" r="1.1" fill="#141414"/><circle cx="16.6" cy="13.6" r="1.1" fill="#141414"/></svg>'
+        },
+        ALCHEMIST_WITCH: {
+          tag: "Arcane Mage",
+          svg: '<svg width="28" height="28" viewBox="0 0 28 28"><polygon points="6,11 14,2 22,11" fill="#241b35" stroke="#b388ff" stroke-width="1"/><rect x="4" y="10.2" width="20" height="2.2" rx="1.1" fill="#241b35" stroke="#b388ff" stroke-width="0.9"/><rect x="12.5" y="9" width="3" height="2" fill="#ffd60a"/><ellipse cx="14" cy="16.5" rx="7" ry="6" fill="#fff1e6"/><circle cx="11.6" cy="16.5" r="1" fill="#141414"/><circle cx="16.4" cy="16.5" r="1" fill="#141414"/><circle cx="24" cy="9" r="2" fill="#b388ff"/></svg>'
+        },
+        ONI_HORNED: {
+          tag: "Thunder Oni",
+          svg: '<svg width="28" height="28" viewBox="0 0 28 28"><polygon points="9,10 8,4 12,8.5" fill="#fff"/><polygon points="19,10 20,4 16,8.5" fill="#fff"/><ellipse cx="14" cy="15" rx="8" ry="7" fill="#fff3e0" stroke="#ffab00" stroke-width="1"/><path d="M6.8 13 Q14 8 21.2 13 Z" fill="#ffab00"/><circle cx="11.2" cy="15.5" r="1.1" fill="#141414"/><circle cx="16.8" cy="15.5" r="1.1" fill="#141414"/></svg>'
+        },
+        SPACE_ASTRONAUT: {
+          tag: "Cosmo Explorer",
+          svg: '<svg width="28" height="28" viewBox="0 0 28 28"><line x1="14" y1="6.5" x2="14" y2="2.5" stroke="#fff" stroke-width="1.3"/><circle cx="14" cy="2.2" r="1.5" fill="#40c4ff"/><circle cx="14" cy="14" r="8.2" fill="#fff" stroke="#40c4ff" stroke-width="1.1"/><rect x="8.2" y="10.2" width="11.6" height="7" rx="3.4" fill="#102038"/><circle cx="11.5" cy="13.7" r="1.1" fill="#40c4ff"/><circle cx="16.5" cy="13.7" r="1.1" fill="#40c4ff"/></svg>'
+        },
+        LOFI_STUDY: {
+          tag: "Beat Scholar",
+          svg: '<svg width="28" height="28" viewBox="0 0 28 28"><path d="M5.5 14.5 A8.5 8.5 0 0 1 22.5 14.5" fill="none" stroke="#4dd0e1" stroke-width="2"/><ellipse cx="14" cy="15" rx="7.6" ry="6.8" fill="#fff1e6"/><path d="M6.8 13 Q14 8 21.2 13 Z" fill="#1e2b33"/><rect x="4" y="12.5" width="3" height="5.5" rx="1.4" fill="#4dd0e1"/><rect x="21" y="12.5" width="3" height="5.5" rx="1.4" fill="#4dd0e1"/><circle cx="11.4" cy="15.5" r="1" fill="#141414"/><circle cx="16.6" cy="15.5" r="1" fill="#141414"/></svg>'
+        }
       };
-      if (mascotBox) mascotBox.innerHTML = mascotSvgs.DotCat;
+      if (mascotBox) mascotBox.innerHTML = mascotData.MATRIX_DOT_CAT.svg;
       mascotChips.forEach(c => {
         c.addEventListener("click", () => {
           mascotChips.forEach(x => x.classList.toggle("active", x === c));
-          mascotBox.innerHTML = mascotSvgs[c.getAttribute("data-mascot")];
+          const key = c.getAttribute("data-mascot");
+          const item = mascotData[key] || mascotData.MATRIX_DOT_CAT;
+          if (mascotBox) mascotBox.innerHTML = item.svg;
+          if (mascotTag) mascotTag.textContent = item.tag;
         });
       });
 

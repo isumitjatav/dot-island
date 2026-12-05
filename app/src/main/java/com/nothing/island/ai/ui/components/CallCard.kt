@@ -215,18 +215,24 @@ fun CallCompactView(
     )
 
     val theme = com.nothing.island.ai.ui.theme.LocalIslandTheme.current
+    val cutoutType = com.nothing.island.ai.ui.components.LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val compactShape = com.nothing.island.ai.ui.components.resolvedCompactCapsuleShape(
+        bottomCornerRadiusDp = if (isWaterdrop) 20f else 18f,
+        cutoutType = cutoutType,
+    )
     val greenCallColor = Color(0xFF00C853)
 
     Box(
         modifier = modifier
-            .width(200.dp)
-            .height(36.dp)
-            .clip(CircleShape)
+            .width(if (isWaterdrop) 216.dp else 200.dp)
+            .height(if (isWaterdrop) 40.dp else 36.dp)
+            .clip(compactShape)
             .background(theme.pillBackgroundColor)
             .border(
                 1.dp,
                 if (theme.isGlassmorphic) Color(0x45FFFFFF) else if (theme.isInverted) Color(0xFFD0D0D0) else theme.borderColor,
-                CircleShape
+                compactShape
             )
             .clickable(onClick = onTap)
             .padding(horizontal = 12.dp),
@@ -283,8 +289,8 @@ fun CallCompactView(
                 )
             }
 
-            // Center 40dp punch-hole clearance dead-zone
-            Spacer(modifier = Modifier.width(40.dp))
+            // Center camera clearance dead-zone
+            Spacer(modifier = Modifier.width(if (isWaterdrop) 52.dp else 40.dp))
 
             // Right of camera cutout: Caller name for missed call, else animated green voice waveform bars
             if (missedEvent != null) {
@@ -421,18 +427,33 @@ fun CallExpandedView(
         }
     }
 
-    val topClearance = if (isCameraCutoutEnabled) 42.dp else 12.dp
-    val cornerRadius = if (effectiveControlsExpanded || effectiveNumpadExpanded) 30.dp else if (isCameraCutoutEnabled) 36.dp else 39.dp
+    val cutoutType = LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val topClearance = if (isCameraCutoutEnabled || isWaterdrop) 42.dp else 12.dp
+    val cornerRadius = if (isWaterdrop) {
+        com.nothing.island.ai.CutoutDetector.WATERDROP_EXPANDED_BOTTOM_CORNER_RADIUS_DP.dp
+    } else if (effectiveControlsExpanded || effectiveNumpadExpanded) {
+        30.dp
+    } else if (isCameraCutoutEnabled) {
+        36.dp
+    } else {
+        39.dp
+    }
+    val cardShape = com.nothing.island.ai.CutoutDetector.capsuleShape(
+        cutoutType = cutoutType,
+        bottomCornerRadiusDp = cornerRadius.value,
+        isExpanded = true,
+    )
 
     Column(
         modifier = modifier
             .width(344.dp)
-            .clip(RoundedCornerShape(cornerRadius))
+            .clip(cardShape)
             .background(theme.pillBackgroundColor)
             .border(
                 width = 1.dp,
                 color = if (theme.isGlassmorphic) Color(0x45FFFFFF) else if (theme.isInverted) Color(0xFFD0D0D0) else theme.borderColor,
-                shape = RoundedCornerShape(cornerRadius)
+                shape = cardShape
             )
             .animateContentSize(
                 animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)

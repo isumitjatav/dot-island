@@ -3,24 +3,25 @@ package com.nothing.island.ai.ui.components
 import androidx.compose.ui.graphics.Color
 
 /**
- * Original pixel sprites for the Dot Island mascot system. Each sprite is a grid where
- * each character maps to a color via [palette]:
- *   '0' = transparent, other chars = palette key.
- * All sprites are crisp pixel-grid designs built for AMOLED punch-hole capsules.
+ * Companion catalog for Dot Island: preserves the signature Matrix Dot Cat pixel sprite
+ * ([MATRIX_DOT_CAT]) and pairs it with 11 curated Chibi-Minimalist Anime companions.
  */
 object MascotSprites {
-    /** How a sprite moves while patrolling in the pill. */
+    /** How a companion moves while patrolling in the pill. */
     enum class Motion { WALK, BOUNCE, FLOAT, WADDLE }
 
     data class Sprite(
         val name: String,
         val displayName: String = name,
+        val archetype: String = "Dot-Matrix Cat",
+        val variant: ChibiVariant = ChibiVariant.MATRIX_DOT_CAT,
+        val accentColor: Color = Color(variant.accentColorHex),
         val rows: List<String>,
         val palette: Map<Char, Color>,
         val motion: Motion = Motion.WALK,
-        /** Subtle idle blink / tail-wag frames; null = static idle. */
+        /** Subtle idle blink / tail-wag frames for Matrix Dot Cat; null = vector canvas driven. */
         val idleFrames: List<List<String>>? = null,
-        /** Alternate leg frames for a walk cycle; null = no leg animation. */
+        /** Alternate leg frames for a walk cycle; null = vector canvas driven. */
         val walkFrames: List<List<String>>? = null,
         /** Rhythmic playback frames when music is active. */
         val musicFrames: List<List<String>>? = null,
@@ -44,16 +45,6 @@ object MascotSprites {
     private val RED = Color(0xFFD71921)
     private val WHITE = Color(0xFFFFFFFF)
     private val LIGHT_GRAY = Color(0xFFB8B8C0)
-    private val DARK_GRAY = Color(0xFF2B2B30)
-    private val BLACK = Color(0xFF000000)
-    private val ORANGE = Color(0xFFF57C1F)
-    private val CREAM = Color(0xFFFFF2CC)
-    private val CYAN = Color(0xFF00E5FF)
-    private val PURPLE = Color(0xFFB388FF)
-    private val GREEN = Color(0xFF30D158)
-    private val TEAL = Color(0xFF4DD0C4)
-    private val YELLOW = Color(0xFFFFD60A)
-    private val NAVY = Color(0xFF1A2A4F)
 
     private val dotCatBase = listOf(
         "1000001000",
@@ -94,10 +85,24 @@ object MascotSprites {
         "1100011000",
     )
 
-    /** Signature perched white DotCat matching ic_launcher_foreground.xml with #D71921 eyes. */
-    val DOTCAT = Sprite(
-        name = "DOTCAT",
-        displayName = "DotCat",
+    private val chibiBadgeGrid = listOf(
+        "00111100",
+        "01111110",
+        "11211211",
+        "11111111",
+        "01111110",
+        "00122100",
+        "00111100",
+        "00100100",
+    )
+
+    /** Signature Matrix Dot Cat companion (default). Preserved verbatim from original DotCat sprites. */
+    val MATRIX_DOT_CAT = Sprite(
+        name = ChibiVariant.MATRIX_DOT_CAT.name,
+        displayName = ChibiVariant.MATRIX_DOT_CAT.displayName,
+        archetype = ChibiVariant.MATRIX_DOT_CAT.archetype,
+        variant = ChibiVariant.MATRIX_DOT_CAT,
+        accentColor = RED,
         rows = dotCatBase,
         palette = mapOf(
             '1' to WHITE,
@@ -215,377 +220,53 @@ object MascotSprites {
         ),
     )
 
-    /** Segmented Nothing Glyph ring orb with pulsing #D71921 core. */
-    val GLYPH_ORB = Sprite(
-        name = "GLYPH_ORB",
-        displayName = "GlyphOrb",
-        rows = listOf(
-            "0011111100",
-            "0100000010",
-            "1000000001",
-            "1000220001",
-            "1002222001",
-            "1002222001",
-            "1000220001",
-            "1000000001",
-            "0100000010",
-            "0011111100",
-        ),
-        palette = mapOf('1' to WHITE, '2' to RED, '3' to LIGHT_GRAY),
-        motion = Motion.FLOAT,
-        idleFrames = listOf(
-            listOf(
-                "0011111100",
-                "0100000010",
-                "1000000001",
-                "1000220001",
-                "1002222001",
-                "1002222001",
-                "1000220001",
-                "1000000001",
-                "0100000010",
-                "0011111100",
-            ),
-            listOf(
-                "0011001100",
-                "0100000010",
-                "1000000001",
-                "1000000001",
-                "0000220000",
-                "0000220000",
-                "1000000001",
-                "1000000001",
-                "0100000010",
-                "0011001100",
-            ),
-        ),
-        musicFrames = listOf(
-            listOf(
-                "0011111100",
-                "0100220010",
-                "1002222001",
-                "1022222201",
-                "1022112201",
-                "1022112201",
-                "1022222201",
-                "1002222001",
-                "0100220010",
-                "0011111100",
-            ),
-            listOf(
-                "0011001100",
-                "0100000010",
-                "1000220001",
-                "1002222001",
-                "0002222000",
-                "0002222000",
-                "1002222001",
-                "1000220001",
-                "0100000010",
-                "0011001100",
-            ),
-        ),
-        chargingFrames = listOf(
-            listOf(
-                "0022222200",
-                "0200000020",
-                "2000110002",
-                "2001221002",
-                "2012222102",
-                "2012222102",
-                "2001221002",
-                "2000110002",
-                "0200000020",
-                "0022222200",
-            ),
-            listOf(
-                "0011111100",
-                "0100000010",
-                "1000220001",
-                "1002112001",
-                "1021111201",
-                "1021111201",
-                "1002112001",
-                "1000220001",
-                "0100000010",
-                "0011111100",
-            ),
-        ),
-        alertFrames = listOf(
-            listOf(
-                "0022222200",
-                "0211111120",
-                "2100000012",
-                "2100220012",
-                "2102222012",
-                "2102222012",
-                "2100220012",
-                "2100000012",
-                "0211111120",
-                "0022222200",
-            ),
-        ),
+    /** Backward-compatible aliases mapping legacy DotCat / CAT constants to [MATRIX_DOT_CAT]. */
+    val DOTCAT: Sprite = MATRIX_DOT_CAT
+    val CAT: Sprite = MATRIX_DOT_CAT
+
+    private fun chibiAnimeSprite(
+        variant: ChibiVariant,
+        motion: Motion,
+    ): Sprite {
+        val accent = Color(variant.accentColorHex)
+        return Sprite(
+            name = variant.name,
+            displayName = variant.displayName,
+            archetype = variant.archetype,
+            variant = variant,
+            accentColor = accent,
+            rows = chibiBadgeGrid,
+            palette = mapOf('1' to WHITE, '2' to accent),
+            motion = motion,
+            walkFrames = if (motion == Motion.WALK) legFrames(chibiBadgeGrid) else null,
+        )
+    }
+
+    val KITSUNE_SHRINE = chibiAnimeSprite(ChibiVariant.KITSUNE_SHRINE, Motion.FLOAT)
+    val NEKO_CAFE = chibiAnimeSprite(ChibiVariant.NEKO_CAFE, Motion.BOUNCE)
+    val CYBER_NETRUNNER = chibiAnimeSprite(ChibiVariant.CYBER_NETRUNNER, Motion.WALK)
+    val MECHA_PILOT = chibiAnimeSprite(ChibiVariant.MECHA_PILOT, Motion.FLOAT)
+    val MAGICAL_STAR_GIRL = chibiAnimeSprite(ChibiVariant.MAGICAL_STAR_GIRL, Motion.FLOAT)
+    val SAMURAI_RONIN = chibiAnimeSprite(ChibiVariant.SAMURAI_RONIN, Motion.WALK)
+    val SHINOBI_SHADOW = chibiAnimeSprite(ChibiVariant.SHINOBI_SHADOW, Motion.BOUNCE)
+    val ALCHEMIST_WITCH = chibiAnimeSprite(ChibiVariant.ALCHEMIST_WITCH, Motion.FLOAT)
+    val ONI_HORNED = chibiAnimeSprite(ChibiVariant.ONI_HORNED, Motion.BOUNCE)
+    val SPACE_ASTRONAUT = chibiAnimeSprite(ChibiVariant.SPACE_ASTRONAUT, Motion.FLOAT)
+    val LOFI_STUDY = chibiAnimeSprite(ChibiVariant.LOFI_STUDY, Motion.WADDLE)
+
+    /** Matrix Dot Cat first, followed by all 11 curated Chibi-Minimalist Anime companions. */
+    val ALL: List<Sprite> = listOf(
+        MATRIX_DOT_CAT,
+        KITSUNE_SHRINE,
+        NEKO_CAFE,
+        CYBER_NETRUNNER,
+        MECHA_PILOT,
+        MAGICAL_STAR_GIRL,
+        SAMURAI_RONIN,
+        SHINOBI_SHADOW,
+        ALCHEMIST_WITCH,
+        ONI_HORNED,
+        SPACE_ASTRONAUT,
+        LOFI_STUDY,
     )
-
-    /** Monochrome cassette companion with spinning red/white tape reels. */
-    val TAPE_BUDDY = Sprite(
-        name = "TAPE_BUDDY",
-        displayName = "TapeBuddy",
-        rows = listOf(
-            "011111111110",
-            "113333333311",
-            "113213312311",
-            "113123321311",
-            "113333333311",
-            "111111111111",
-            "110333333011",
-            "111111111111",
-            "001100001100",
-        ),
-        palette = mapOf('1' to WHITE, '2' to RED, '3' to DARK_GRAY),
-        motion = Motion.BOUNCE,
-        idleFrames = listOf(
-            listOf(
-                "011111111110",
-                "113333333311",
-                "113213312311",
-                "113123321311",
-                "113333333311",
-                "111111111111",
-                "110333333011",
-                "111111111111",
-                "001100001100",
-            ),
-            listOf(
-                "011111111110",
-                "113333333311",
-                "113123321311",
-                "113213312311",
-                "113333333311",
-                "111111111111",
-                "110333333011",
-                "111111111111",
-                "001100001100",
-            ),
-        ),
-        musicFrames = listOf(
-            listOf(
-                "011111111110",
-                "113333333311",
-                "113223322311",
-                "113113311311",
-                "113332233311",
-                "111111111111",
-                "110332233011",
-                "111111111111",
-                "011000000110",
-            ),
-            listOf(
-                "011111111110",
-                "113333333311",
-                "113113311311",
-                "113223322311",
-                "113331133311",
-                "111111111111",
-                "110333333011",
-                "111111111111",
-                "001100001100",
-            ),
-        ),
-        chargingFrames = listOf(
-            listOf(
-                "011111111110",
-                "113333333311",
-                "113223322311",
-                "113223322311",
-                "113333333311",
-                "111112211111",
-                "110332233011",
-                "111111111111",
-                "001100001100",
-            ),
-        ),
-        alertFrames = listOf(
-            listOf(
-                "022111111220",
-                "113333333311",
-                "113223322311",
-                "113223322311",
-                "113333333311",
-                "111111111111",
-                "110333333011",
-                "111111111111",
-                "001100001100",
-            ),
-        ),
-    )
-
-    val CAT = DOTCAT
-
-    val GHOST = Sprite(
-        name = "GHOST",
-        displayName = "Ghost",
-        rows = listOf(
-            "00111100",
-            "01111110",
-            "11022011",
-            "11111111",
-            "11111111",
-            "11111111",
-            "11111111",
-            "11011011",
-        ),
-        palette = mapOf('1' to WHITE, '2' to BLACK),
-        motion = Motion.FLOAT,
-    )
-
-    val ROBOT = Sprite(
-        name = "ROBOT",
-        displayName = "Robot",
-        rows = listOf(
-            "00111100",
-            "01111110",
-            "11022011",
-            "11111111",
-            "01111110",
-            "01000010",
-            "11111111",
-            "01000010",
-        ),
-        palette = mapOf('1' to CYAN, '2' to BLACK),
-        walkFrames = legFrames(
-            listOf(
-                "00111100",
-                "01111110",
-                "11022011",
-                "11111111",
-                "01111110",
-                "01000010",
-                "11111111",
-                "01000010",
-            )
-        ),
-    )
-
-    val FOX = Sprite(
-        name = "FOX",
-        displayName = "Fox",
-        rows = listOf(
-            "100000000001",
-            "110000000011",
-            "111000000111",
-            "011111111110",
-            "011322223110",
-            "012222222210",
-            "011222222110",
-            "001122211100",
-            "001112211100",
-            "000111111000",
-            "000111111000",
-            "000110011000",
-        ),
-        palette = mapOf(
-            '1' to ORANGE,
-            '2' to CREAM,
-            '3' to BLACK,
-        ),
-        motion = Motion.WADDLE,
-        walkFrames = legFrames(
-            listOf(
-                "100000000001",
-                "110000000011",
-                "111000000111",
-                "011111111110",
-                "011322223110",
-                "012222222210",
-                "011222222110",
-                "001122211100",
-                "001112211100",
-                "000111111000",
-                "000111111000",
-                "000110011000",
-            )
-        ),
-    )
-
-    val OWL = Sprite(
-        name = "OWL",
-        displayName = "Owl",
-        rows = listOf(
-            "11000011",
-            "11111111",
-            "11022011",
-            "01111110",
-            "00111100",
-            "01111110",
-            "11022011",
-            "00100100",
-        ),
-        palette = mapOf('1' to PURPLE, '2' to BLACK),
-        walkFrames = legFrames(
-            listOf(
-                "11000011",
-                "11111111",
-                "11022011",
-                "01111110",
-                "00111100",
-                "01111110",
-                "11022011",
-                "00100100",
-            )
-        ),
-    )
-
-    val SLIME = Sprite(
-        name = "SLIME",
-        displayName = "Slime",
-        rows = listOf(
-            "00111100",
-            "01111110",
-            "11111111",
-            "11022011",
-            "11111111",
-            "11111111",
-            "11111111",
-            "01111110",
-        ),
-        palette = mapOf('1' to GREEN, '2' to BLACK),
-    )
-
-    val ALIEN = Sprite(
-        name = "ALIEN",
-        displayName = "Alien",
-        rows = listOf(
-            "11000011",
-            "01100110",
-            "01111110",
-            "12211221",
-            "12211221",
-            "01122110",
-            "00111100",
-            "01100110",
-            "11000011",
-        ),
-        palette = mapOf('1' to TEAL, '2' to BLACK),
-        motion = Motion.BOUNCE,
-    )
-
-    val BEE = Sprite(
-        name = "BEE",
-        displayName = "Bee",
-        rows = listOf(
-            "00100000",
-            "00111100",
-            "01122110",
-            "12222221",
-            "12122121",
-            "01111110",
-            "00111100",
-            "01100110",
-        ),
-        palette = mapOf('1' to YELLOW, '2' to NAVY),
-        motion = Motion.BOUNCE,
-    )
-
-    val ALL = listOf(DOTCAT, GLYPH_ORB, TAPE_BUDDY, GHOST, ROBOT, FOX, OWL, SLIME, ALIEN, BEE)
 }

@@ -1,5 +1,6 @@
 package com.nothing.island.ai.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -15,15 +16,23 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,12 +45,19 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nothing.island.ai.ui.theme.NothingTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.round
@@ -232,10 +248,49 @@ fun MascotReactionSprite(
                 alpha = if (effectiveState == MascotReactionState.CHARGING) chargingAlpha else 1f
             },
     ) {
+        drawSpriteOrAnime(
+            sprite = sprite,
+            effectiveState = effectiveState,
+            frameClock = frameClock,
+            particleProgress = particleProgress.value,
+        )
+    }
+}
+
+private fun DrawScope.drawSpriteOrAnime(
+    sprite: MascotSprites.Sprite,
+    effectiveState: MascotReactionState,
+    frameClock: Float,
+    particleProgress: Float,
+) {
+    if (sprite.variant == ChibiVariant.MATRIX_DOT_CAT) {
         val frame = selectMascotFrame(sprite, effectiveState, frameClock.toInt())
         drawSpriteGrid(draw = this, rows = frame, palette = sprite.palette)
-        drawPetParticles(draw = this, progress = particleProgress.value)
+    } else {
+        val chibiState = effectiveState.toChibiState()
+        val tick = frameClock.toInt()
+        drawChibiAnimeCharacter(
+            variant = sprite.variant,
+            state = chibiState,
+            idlePhase = if (tick % 6 == 4) IdleCyclePhase.SLEEP_LEFT else IdleCyclePhase.WAVE_RIGHT,
+            notifPhase = NotifMascotPhase.PEEK,
+            isCallRinging = chibiState == ChibiState.CALL,
+            beatRad = (frameClock / 12f) * 2f * PI.toFloat(),
+            leftArmDeg = -85f,
+            rightArmDeg = -95f,
+            heartProgress = particleProgress,
+            reducedMotion = false,
+        )
     }
+    drawPetParticles(draw = this, progress = particleProgress)
+}
+
+private fun MascotReactionState.toChibiState(): ChibiState = when (this) {
+    MascotReactionState.IDLE -> ChibiState.IDLE
+    MascotReactionState.MUSIC_PLAYING -> ChibiState.MUSIC
+    MascotReactionState.CHARGING -> ChibiState.CHARGING
+    MascotReactionState.ALERT_CALL -> ChibiState.CALL
+    MascotReactionState.PET_HOP -> ChibiState.PET
 }
 
 /**
@@ -384,9 +439,12 @@ fun MascotPillPreview(
                         rotationZ = if (sprite.motion == MascotSprites.Motion.FLOAT || effectiveState == MascotReactionState.ALERT_CALL) 0f else tilt
                     },
             ) {
-                val frame = selectMascotFrame(sprite, effectiveState, frameClock.toInt())
-                drawSpriteGrid(draw = this, rows = frame, palette = sprite.palette)
-                drawPetParticles(draw = this, progress = particleProgress.value)
+                drawSpriteOrAnime(
+                    sprite = sprite,
+                    effectiveState = effectiveState,
+                    frameClock = frameClock,
+                    particleProgress = particleProgress.value,
+                )
             }
         }
     } else {
@@ -410,65 +468,227 @@ fun MascotPillPreview(
                         rotationZ = if (sprite.motion == MascotSprites.Motion.FLOAT || effectiveState == MascotReactionState.ALERT_CALL) 0f else tilt
                     },
             ) {
-                val frame = selectMascotFrame(sprite, effectiveState, frameClock.toInt())
-                drawSpriteGrid(draw = this, rows = frame, palette = sprite.palette)
-                drawPetParticles(draw = this, progress = particleProgress.value)
+                drawSpriteOrAnime(
+                    sprite = sprite,
+                    effectiveState = effectiveState,
+                    frameClock = frameClock,
+                    particleProgress = particleProgress.value,
+                )
             }
         }
     }
 }
 
-/** Resolves a persisted sprite name (including legacy "CAT") to a Sprite, defaulting to DOTCAT. */
+/**
+ * Resolves any persisted mascot identifier (including legacy "CAT" / "DOTCAT" and
+ * removed sprites) to its active [MascotSprites.Sprite], safely falling back to [MascotSprites.MATRIX_DOT_CAT].
+ */
 fun mascotByName(name: String): MascotSprites.Sprite {
-    val trimmed = name.trim()
-    if (trimmed.equals("CAT", ignoreCase = true) || trimmed.equals("DotCat", ignoreCase = true)) {
-        return MascotSprites.DOTCAT
-    }
-    return MascotSprites.ALL.firstOrNull {
-        it.name.equals(trimmed, ignoreCase = true) || it.displayName.equals(trimmed, ignoreCase = true)
-    } ?: MascotSprites.DOTCAT
+    val variant = resolveChibiVariant(name)
+    return MascotSprites.ALL.firstOrNull { it.variant == variant } ?: MascotSprites.MATRIX_DOT_CAT
 }
 
 /**
- * A row of the available mascots. Tap one to select it; the selected one is
- * shown with a red outline.
+ * Scroll-safe 2-column companion picker showcasing Matrix Dot Cat first, followed by
+ * all 11 Chibi-Minimalist Anime companions with live cycling expressions (Idle / Music / Charge).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MascotPicker(
     selected: MascotSprites.Sprite,
     onSelect: (MascotSprites.Sprite) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FlowRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    val haptic = LocalHapticFeedback.current
+    var cycleStep by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1800)
+            cycleStep = (cycleStep + 1) % 3
+        }
+    }
+    val cycledState = when (cycleStep) {
+        1 -> ChibiState.MUSIC
+        2 -> ChibiState.CHARGING
+        else -> ChibiState.IDLE
+    }
+
+    val mascots = MascotSprites.ALL
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        MascotSprites.ALL.forEach { sprite ->
-            val isSelected = sprite.name == selected.name
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(NothingTokens.NothingSurfaceLow)
-                    .border(
-                        if (isSelected) 2.dp else 1.dp,
-                        if (isSelected) NothingTokens.NothingRed else NothingTokens.NothingBorderSubtle,
-                        RoundedCornerShape(10.dp),
-                    )
-                    .clickable { onSelect(sprite) },
-                contentAlignment = Alignment.Center,
+        for (i in mascots.indices step 2) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Canvas(modifier = Modifier.fillMaxSize(0.68f)) {
-                    drawSpriteGrid(
-                        draw = this,
-                        rows = sprite.rows,
-                        palette = sprite.palette,
-                        alpha = if (isSelected) 1f else 0.65f,
+                MascotCompanionCard(
+                    sprite = mascots[i],
+                    previewState = cycledState,
+                    isSelected = mascots[i].variant == selected.variant,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelect(mascots[i])
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                if (i + 1 < mascots.size) {
+                    MascotCompanionCard(
+                        sprite = mascots[i + 1],
+                        previewState = cycledState,
+                        isSelected = mascots[i + 1].variant == selected.variant,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(mascots[i + 1])
+                        },
+                        modifier = Modifier.weight(1f),
                     )
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MascotCompanionCard(
+    sprite: MascotSprites.Sprite,
+    previewState: ChibiState,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) NothingTokens.NothingRed else NothingTokens.NothingBorderSubtle,
+        animationSpec = tween(180),
+        label = "companionCardBorder",
+    )
+    val stateLabel = when (previewState) {
+        ChibiState.MUSIC -> "MUSIC"
+        ChibiState.CHARGING -> "CHARGE"
+        else -> "IDLE"
+    }
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(NothingTokens.NothingSurfaceLow)
+            .border(
+                width = if (isSelected) 1.5.dp else 1.dp,
+                color = borderColor,
+                shape = RoundedCornerShape(16.dp),
+            )
+            .clickable { onClick() }
+            .padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Mini AMOLED island stage with perched Chibi / Matrix Dot Cat preview
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(68.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF070707)),
+        ) {
+            Text(
+                text = stateLabel,
+                color = if (previewState == ChibiState.IDLE) {
+                    Color.White.copy(alpha = 0.42f)
+                } else {
+                    sprite.accentColor.copy(alpha = 0.90f)
+                },
+                fontSize = 8.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(horizontal = 7.dp, vertical = 5.dp),
+            )
+            // Compact AMOLED pill bar silhouette at bottom-center with companion on top shoulder
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 10.dp)
+                    .size(width = 76.dp, height = 22.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(Color.Black)
+                    .border(
+                        width = 1.dp,
+                        color = if (previewState == ChibiState.CHARGING) {
+                            NothingTokens.NothingRed.copy(alpha = 0.72f)
+                        } else {
+                            Color.White.copy(alpha = 0.16f)
+                        },
+                        shape = RoundedCornerShape(11.dp),
+                    ),
+            )
+            ChibiCharacterPreviewCanvas(
+                variant = sprite.variant,
+                state = previewState,
+                sizeDp = 30.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 26.dp),
+            )
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = sprite.displayName,
+                color = Color.White,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(sprite.accentColor),
+                )
+                Text(
+                    text = sprite.archetype,
+                    color = Color.White.copy(alpha = 0.62f),
+                    fontSize = 9.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (isSelected) NothingTokens.NothingRed else Color.Transparent)
+                .border(
+                    width = 1.dp,
+                    color = if (isSelected) NothingTokens.NothingRed else NothingTokens.NothingBorderSubtle,
+                    shape = RoundedCornerShape(8.dp),
+                )
+                .padding(vertical = 5.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (isSelected) "EQUIPPED ✓" else "EQUIP",
+                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.72f),
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+            )
         }
     }
 }

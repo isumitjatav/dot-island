@@ -84,12 +84,19 @@ fun SystemAlertPill(
         else -> Triple(NothingWhite, "System Alert", "")
     }
 
+    val cutoutType = com.nothing.island.ai.ui.components.LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val pillShape = com.nothing.island.ai.ui.components.resolvedCompactCapsuleShape(
+        bottomCornerRadiusDp = if (isWaterdrop) 20f else 18f,
+        cutoutType = cutoutType,
+    )
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(pillShape)
             .background(NothingBlack)
-            .border(1.dp, NothingBorder, RoundedCornerShape(18.dp))
+            .border(1.dp, NothingBorder, pillShape)
             .padding(horizontal = 14.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {

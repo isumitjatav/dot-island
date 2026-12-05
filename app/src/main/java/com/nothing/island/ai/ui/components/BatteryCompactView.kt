@@ -74,7 +74,12 @@ fun BatteryCompactView(
     onSwipe: (SwipeDirection) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val pillShape = RoundedCornerShape(18.dp)
+    val cutoutType = com.nothing.island.ai.ui.components.LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val pillShape = com.nothing.island.ai.ui.components.resolvedCompactCapsuleShape(
+        bottomCornerRadiusDp = if (isWaterdrop) 20f else 18f,
+        cutoutType = cutoutType,
+    )
     val accentColor = Color(preferences.accentColorHex)
 
     var totalDrag by remember { mutableFloatStateOf(0f) }
@@ -112,7 +117,7 @@ fun BatteryCompactView(
     Box(
         modifier = modifier
             .width(200.dp)
-            .height(36.dp)
+            .height(if (isWaterdrop) 40.dp else 36.dp)
             .clip(pillShape)
             .background(theme.pillBackgroundColor)
             .border(1.dp, pillBorderColor, pillShape)

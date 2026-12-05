@@ -149,6 +149,7 @@ fun MascotStudioScreen(
                         isCallRinging = previewState == ChibiState.CALL,
                         notificationKey = if (previewState == ChibiState.NOTIFICATION) "studio_preview" else null,
                         reducedMotionEnabled = prefs.reducedMotionEnabled,
+                        cutoutType = prefs.cutoutType,
                     )
 
                     // Simulated black pill (zIndex 1f)
@@ -186,7 +187,7 @@ fun MascotStudioScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "${selected.displayName.uppercase()} CHIBI · TAP CHARACTER TO PET",
+                    text = "${selected.displayName.uppercase()} · ${selected.archetype.uppercase()} · TAP TO PET",
                     color = NothingSecondaryText,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,

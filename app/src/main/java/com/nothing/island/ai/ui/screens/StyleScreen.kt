@@ -48,10 +48,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nothing.island.ai.data.IslandPreferencesRepository
+import com.nothing.island.ai.ui.components.CutoutTypeSegmentedSelector
 import com.nothing.island.ai.ui.components.IslandCard
-import com.nothing.island.ai.ui.components.MascotPillPreview
-import com.nothing.island.ai.ui.components.MascotReactionState
+import com.nothing.island.ai.ui.components.MascotPicker
 import com.nothing.island.ai.ui.components.MascotSprites
+import com.nothing.island.ai.ui.components.mascotByName
 import com.nothing.island.ai.ui.components.NothingStepperSlider
 import com.nothing.island.ai.ui.components.NothingSwitch
 import com.nothing.island.ai.ui.components.SectionHeader
@@ -86,7 +87,8 @@ fun StyleScreen(
     val haptic = LocalHapticFeedback.current
 
     val currentPreset = prefs.presetName.ifBlank { "Nothing Classic" }
-    val currentMascotName = prefs.mascotSpriteName.ifBlank { MascotSprites.DOTCAT.name }
+    val selectedMascot = mascotByName(prefs.mascotSpriteName)
+    val currentMascotName = selectedMascot.name
     val currentAccentHex = prefs.accentColorHex
     var isFineTuneExpanded by remember { mutableStateOf(false) }
 
@@ -326,7 +328,7 @@ fun StyleScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // 3. 2-COLUMN TAP-TO-EQUIP PIXEL MASCOT CARDS
+        // 3. 2-COLUMN TAP-TO-EQUIP CHIBI & PIXEL COMPANION CARDS
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -335,7 +337,7 @@ fun StyleScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             SectionHeader(
-                title = "PIXEL MASCOTS",
+                title = "COMPANIONS",
                 badgeText = if (prefs.mascotEnabled) "ON" else "OFF",
                 badgeColor = if (prefs.mascotEnabled) NothingSuccess else NothingMutedText
             )
@@ -352,7 +354,7 @@ fun StyleScreen(
 
         IslandCard {
             Text(
-                text = "Tap any companion to equip. Mascots perch on top of the capsule and react to music, battery charging, and alerts.",
+                text = "Matrix Dot Cat plus 11 Chibi Anime companions. Tap any character to equip—each reacts to music, charging, and incoming calls.",
                 color = NothingSecondaryText,
                 fontSize = 12.sp,
                 lineHeight = 17.sp
@@ -361,42 +363,15 @@ fun StyleScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        val mascots = MascotSprites.ALL
-        for (i in mascots.indices step 2) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                MascotTile(
-                    sprite = mascots[i],
-                    isEquipped = prefs.mascotEnabled && currentMascotName.equals(mascots[i].name, ignoreCase = true),
-                    onEquip = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        coroutineScope.launch {
-                            repository.updateMascot(true, mascots[i].name)
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-
-                if (i + 1 < mascots.size) {
-                    MascotTile(
-                        sprite = mascots[i + 1],
-                        isEquipped = prefs.mascotEnabled && currentMascotName.equals(mascots[i + 1].name, ignoreCase = true),
-                        onEquip = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            coroutineScope.launch {
-                                repository.updateMascot(true, mascots[i + 1].name)
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    Spacer(modifier = Modifier.weight(1f))
+        MascotPicker(
+            selected = selectedMascot,
+            onSelect = { sprite ->
+                coroutineScope.launch {
+                    repository.updateMascot(true, sprite.name)
                 }
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-        }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
 
         Spacer(modifier = Modifier.height(18.dp))
 
@@ -471,6 +446,15 @@ fun StyleScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.padding(top = 8.dp)
                     ) {
+                        CutoutTypeSegmentedSelector(
+                            selected = prefs.cutoutType,
+                            onSelect = { selectedType ->
+                                coroutineScope.launch {
+                                    repository.applyCutoutPreset(selectedType)
+                                }
+                            },
+                        )
+
                         // 1. Pill Height Stepper
                         NothingStepperSlider(
                             value = prefs.compactHeightDp,
@@ -520,14 +504,14 @@ fun StyleScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Avoid Center Camera Lens",
+                                    text = "Expanded Card U-Notch",
                                     color = NothingPrimaryText,
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "Keeps pixel companion patrolling on the right shoulder without covering front camera glass.",
+                                    text = "Contours expanded cards into a U-notch around the front camera lens.",
                                     color = NothingSecondaryText,
                                     fontSize = 11.5.sp,
                                     lineHeight = 15.sp
@@ -720,91 +704,6 @@ private fun ThemeCard(
                 Text(
                     text = if (isSelected) "EQUIPPED ✓" else "EQUIP",
                     color = if (isSelected) Color.White else NothingSecondaryText,
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MascotTile(
-    sprite: MascotSprites.Sprite,
-    isEquipped: Boolean,
-    onEquip: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val borderColor by animateColorAsState(
-        targetValue = if (isEquipped) NothingPrimaryAccent else NothingDivider,
-        animationSpec = tween(180),
-        label = "mascotBorder"
-    )
-
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(NothingElevatedSurface)
-            .border(width = if (isEquipped) 1.5.dp else 1.dp, color = borderColor, shape = RoundedCornerShape(16.dp))
-            .clickable { onEquip() }
-            .padding(12.dp)
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // Live Mini-Pill with perched Mascot Preview
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(68.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF070707)),
-                contentAlignment = Alignment.Center
-            ) {
-                MascotPillPreview(
-                    modifier = Modifier.size(width = 110.dp, height = 50.dp),
-                    sprite = sprite,
-                    reactionState = MascotReactionState.IDLE,
-                    renderContainer = true,
-                    avoidCenterCutout = false
-                )
-            }
-
-            // Mascot Name & Motion
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = sprite.displayName,
-                    color = NothingPrimaryText,
-                    fontSize = 13.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "${sprite.motion.name.lowercase()} cycle",
-                    color = NothingMutedText,
-                    fontSize = 9.5.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-
-            // Equip Button
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (isEquipped) NothingPrimaryAccent else Color.Transparent)
-                    .border(1.dp, if (isEquipped) NothingPrimaryAccent else NothingDivider, RoundedCornerShape(8.dp))
-                    .padding(vertical = 5.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (isEquipped) "EQUIPPED ✓" else "EQUIP",
-                    color = if (isEquipped) Color.White else NothingSecondaryText,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold

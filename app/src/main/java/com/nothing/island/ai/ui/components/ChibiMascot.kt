@@ -40,9 +40,11 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.nothing.island.ai.CutoutType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -74,11 +76,26 @@ enum class IdleCyclePhase {
     HOP_TO_LEFT,
 }
 
-/** Style accent variant matching persisted companion choices. */
-enum class ChibiVariant {
-    DOT_CHIBI,
-    GLYPH_CHIBI,
-    TAPE_CHIBI,
+/**
+ * Curated companion roster: Matrix Dot Cat (default signature) + 11 Chibi-Minimalist Anime characters.
+ */
+enum class ChibiVariant(
+    val displayName: String,
+    val archetype: String,
+    val accentColorHex: Long,
+) {
+    MATRIX_DOT_CAT("Matrix Dot Cat", "Dot-Matrix Cat", 0xFFD71921L),
+    KITSUNE_SHRINE("Kitsune Shrine Spirit", "Shrine Spirit", 0xFFD71921L),
+    NEKO_CAFE("Neko Café Chibi", "Maid Café", 0xFFFF80ABL),
+    CYBER_NETRUNNER("Cyber Netrunner Chibi", "Netrunner", 0xFF00E5FFL),
+    MECHA_PILOT("Mecha Pilot Chibi", "Ace Unit", 0xFFFFD60AL),
+    MAGICAL_STAR_GIRL("Magical Star Girl", "Star Idol", 0xFFFF9EBBL),
+    SAMURAI_RONIN("Samurai Ronin Chibi", "Blade Master", 0xFFD71921L),
+    SHINOBI_SHADOW("Shinobi Shadow Chibi", "Night Ninja", 0xFF90A4AEL),
+    ALCHEMIST_WITCH("Alchemist Witch Chibi", "Arcane Mage", 0xFFB388FFL),
+    ONI_HORNED("Oni Horned Chibi", "Thunder Oni", 0xFFFFAB00L),
+    SPACE_ASTRONAUT("Space Astronaut Chibi", "Cosmo Explorer", 0xFF40C4FFL),
+    LOFI_STUDY("Lo-Fi Study Chibi", "Beat Scholar", 0xFF4DD0E1L),
 }
 
 private val ChibiWhite = Color(0xFFFFFFFF)
@@ -86,13 +103,27 @@ private val ChibiOutline = Color(0xFF141414)
 private val ChibiRed = Color(0xFFD71921)
 private val ChibiMuted = Color(0xFF9CA3AF)
 
+/**
+ * Resolves any persisted mascot identifier to [ChibiVariant].
+ * Preserves legacy Matrix Dot Cat keys (`CAT`, `DOTCAT`, `DotCat`) and safely migrates any removed
+ * or unknown legacy mascots (`GLYPH_ORB`, `TAPE_BUDDY`, `GHOST`, `OWL`, etc.) to [ChibiVariant.MATRIX_DOT_CAT].
+ */
 fun resolveChibiVariant(spriteName: String): ChibiVariant {
     val norm = spriteName.trim().uppercase()
-    return when {
-        norm.contains("GLYPH") || norm.contains("ORB") -> ChibiVariant.GLYPH_CHIBI
-        norm.contains("TAPE") -> ChibiVariant.TAPE_CHIBI
-        else -> ChibiVariant.DOT_CHIBI
+    if (norm.isBlank() ||
+        norm == "CAT" ||
+        norm == "DOTCAT" ||
+        norm == "DOT_CAT" ||
+        norm == "DOT_CHIBI" ||
+        norm == "MATRIX_DOT_CAT" ||
+        norm == "MATRIX DOT CAT"
+    ) {
+        return ChibiVariant.MATRIX_DOT_CAT
     }
+    return ChibiVariant.values().firstOrNull { variant ->
+        variant.name.equals(norm, ignoreCase = true) ||
+            variant.displayName.equals(spriteName.trim(), ignoreCase = true)
+    } ?: ChibiVariant.MATRIX_DOT_CAT
 }
 
 /**
@@ -132,31 +163,39 @@ fun computeIdlePatrolPose(
     cycleElapsedMs: Long,
     shoulderXAbsDp: Float = 38f,
     cameraSafeHalfWidthDp: Float = 18f,
+    cutoutType: CutoutType = CutoutType.PUNCH_HOLE,
 ): Triple<IdleCyclePhase, Float, Float> {
     val totalMs = 11_000L
     val t = ((cycleElapsedMs % totalMs) + totalMs) % totalMs
-    val restingY = 11f
+    val isWaterdrop = cutoutType == CutoutType.WATERDROP
+    val effectiveShoulderX = if (isWaterdrop && shoulderXAbsDp == 38f) 46f else shoulderXAbsDp
+    val restingY = if (isWaterdrop) 12f else 11f
+    val minY = if (isWaterdrop) 4f else 0.5f
     return when {
-        t < 5_000L -> Triple(IdleCyclePhase.SLEEP_LEFT, -shoulderXAbsDp, restingY)
+        t < 5_000L -> Triple(IdleCyclePhase.SLEEP_LEFT, -effectiveShoulderX, restingY)
         t < 6_000L -> {
             val p = (t - 5_000L) / 1_000f
-            Triple(IdleCyclePhase.STRETCH, -shoulderXAbsDp, (restingY - sin(p * PI).toFloat() * 3f).coerceAtLeast(1f))
+            Triple(IdleCyclePhase.STRETCH, -effectiveShoulderX, (restingY - sin(p * PI).toFloat() * 3f).coerceAtLeast(minY))
         }
         t < 7_200L -> {
             val p = (t - 6_000L) / 1_200f
-            val x = -shoulderXAbsDp + (2f * shoulderXAbsDp * p)
-            val arcLift = sin(p * PI).toFloat() * 8f
-            val cameraBoost = if (abs(x) <= cameraSafeHalfWidthDp) 2.5f else 0f
-            val y = (restingY - arcLift - cameraBoost).coerceAtLeast(0.5f)
+            val x = -effectiveShoulderX + (2f * effectiveShoulderX * p)
+            val arcShift = sin(p * PI).toFloat() * (if (isWaterdrop) -6f else 8f)
+            val cameraAvoidance = if (abs(x) <= cameraSafeHalfWidthDp) {
+                if (isWaterdrop) -4f else 2.5f
+            } else 0f
+            val y = (restingY - arcShift - cameraAvoidance).coerceIn(minY, if (isWaterdrop) 22f else 16f)
             Triple(IdleCyclePhase.HOP_TO_RIGHT, x, y)
         }
-        t < 9_800L -> Triple(IdleCyclePhase.WAVE_RIGHT, shoulderXAbsDp, restingY - 1f)
+        t < 9_800L -> Triple(IdleCyclePhase.WAVE_RIGHT, effectiveShoulderX, (restingY - 1f).coerceAtLeast(minY))
         else -> {
             val p = (t - 9_800L) / 1_200f
-            val x = shoulderXAbsDp - (2f * shoulderXAbsDp * p)
-            val arcLift = sin(p * PI).toFloat() * 8f
-            val cameraBoost = if (abs(x) <= cameraSafeHalfWidthDp) 2.5f else 0f
-            val y = (restingY - arcLift - cameraBoost).coerceAtLeast(0.5f)
+            val x = effectiveShoulderX - (2f * effectiveShoulderX * p)
+            val arcShift = sin(p * PI).toFloat() * (if (isWaterdrop) -6f else 8f)
+            val cameraAvoidance = if (abs(x) <= cameraSafeHalfWidthDp) {
+                if (isWaterdrop) -4f else 2.5f
+            } else 0f
+            val y = (restingY - arcShift - cameraAvoidance).coerceIn(minY, if (isWaterdrop) 22f else 16f)
             Triple(IdleCyclePhase.HOP_TO_LEFT, x, y)
         }
     }
@@ -173,8 +212,8 @@ data class CompactStageWindowSpec(
 fun computeCallCompactChibiXOffsetDp(pillWidthDp: Float): Float =
     (pillWidthDp / 2f) - 4f
 
-fun computeCallCompactChibiYOffsetDp(pillTopDp: Float = 0f): Float =
-    pillTopDp + 22f
+fun computeCallCompactChibiYOffsetDp(pillTopDp: Float = 0f, pillHeightDp: Float = 36f): Float =
+    pillTopDp + (pillHeightDp - 14f).coerceAtLeast(20f)
 
 fun computeCompactStageWindowSpec(
     compactWidthDp: Float,
@@ -187,40 +226,60 @@ fun computeCompactStageWindowSpec(
     hasActiveNotification: Boolean,
     isMusicPlaying: Boolean,
     isChargingActive: Boolean,
-): CompactStageWindowSpec = when {
-    isDualPill -> CompactStageWindowSpec(220f, compactHeightDp, 220f, compactHeightDp)
-    isEarbudActive -> CompactStageWindowSpec(236f, 38f, 236f, 38f)
-    isSystemAlertActive -> CompactStageWindowSpec(220f, 36f, 220f, 36f)
-    isCallActive -> CompactStageWindowSpec(
-        widthDp = if (mascotEnabled) 232f else 200f,
-        heightDp = if (mascotEnabled) maxOf(compactHeightDp, 44f) else compactHeightDp,
-        capsuleWidthDp = 200f,
-        capsuleHeightDp = compactHeightDp,
-    )
-    hasActiveNotification -> CompactStageWindowSpec(
-        widthDp = 200f,
-        heightDp = if (mascotEnabled) 68f else compactHeightDp,
-        capsuleWidthDp = 200f,
-        capsuleHeightDp = compactHeightDp,
-    )
-    isMusicPlaying && !isChargingActive -> CompactStageWindowSpec(
-        widthDp = if (mascotEnabled) 300f else 224f,
-        heightDp = if (mascotEnabled) 44f else compactHeightDp,
-        capsuleWidthDp = 224f,
-        capsuleHeightDp = compactHeightDp,
-    )
-    isChargingActive -> CompactStageWindowSpec(
-        widthDp = 200f,
-        heightDp = if (mascotEnabled) 64f else compactHeightDp,
-        capsuleWidthDp = 200f,
-        capsuleHeightDp = compactHeightDp,
-    )
-    else -> CompactStageWindowSpec(
-        widthDp = compactWidthDp,
-        heightDp = compactHeightDp,
-        capsuleWidthDp = compactWidthDp,
-        capsuleHeightDp = compactHeightDp,
-    )
+    cutoutType: com.nothing.island.ai.CutoutType = com.nothing.island.ai.CutoutType.PUNCH_HOLE,
+): CompactStageWindowSpec {
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val effectiveCompactH = if (isWaterdrop) maxOf(compactHeightDp, 40f) else compactHeightDp
+    return when {
+        isDualPill -> {
+            val w = if (isWaterdrop) 236f else 220f
+            CompactStageWindowSpec(w, effectiveCompactH, w, effectiveCompactH)
+        }
+        isEarbudActive -> {
+            val h = maxOf(effectiveCompactH, 38f)
+            CompactStageWindowSpec(236f, h, 236f, h)
+        }
+        isSystemAlertActive -> {
+            val h = maxOf(effectiveCompactH, 36f)
+            CompactStageWindowSpec(220f, h, 220f, h)
+        }
+        isCallActive -> {
+            val capsuleW = if (isWaterdrop) 216f else 200f
+            CompactStageWindowSpec(
+                widthDp = if (mascotEnabled) maxOf(capsuleW + 32f, 232f) else capsuleW,
+                heightDp = if (mascotEnabled) maxOf(effectiveCompactH, 44f) else effectiveCompactH,
+                capsuleWidthDp = capsuleW,
+                capsuleHeightDp = effectiveCompactH,
+            )
+        }
+        hasActiveNotification -> CompactStageWindowSpec(
+            widthDp = maxOf(200f, compactWidthDp),
+            heightDp = if (mascotEnabled) 68f else effectiveCompactH,
+            capsuleWidthDp = maxOf(200f, compactWidthDp),
+            capsuleHeightDp = effectiveCompactH,
+        )
+        isMusicPlaying && !isChargingActive -> {
+            val capsuleW = if (isWaterdrop) 232f else 224f
+            CompactStageWindowSpec(
+                widthDp = if (mascotEnabled) 300f else capsuleW,
+                heightDp = if (mascotEnabled) 44f else effectiveCompactH,
+                capsuleWidthDp = capsuleW,
+                capsuleHeightDp = effectiveCompactH,
+            )
+        }
+        isChargingActive -> CompactStageWindowSpec(
+            widthDp = maxOf(200f, compactWidthDp),
+            heightDp = if (mascotEnabled) 64f else effectiveCompactH,
+            capsuleWidthDp = maxOf(200f, compactWidthDp),
+            capsuleHeightDp = effectiveCompactH,
+        )
+        else -> CompactStageWindowSpec(
+            widthDp = compactWidthDp,
+            heightDp = compactHeightDp,
+            capsuleWidthDp = compactWidthDp,
+            capsuleHeightDp = compactHeightDp,
+        )
+    }
 }
 
 /**
@@ -242,7 +301,7 @@ object ChibiStageMetrics {
 @Composable
 fun ChibiStageCompanion(
     state: ChibiState,
-    variant: ChibiVariant = ChibiVariant.DOT_CHIBI,
+    variant: ChibiVariant = ChibiVariant.MATRIX_DOT_CAT,
     pillWidthDp: Float,
     pillHeightDp: Float,
     pillTopDp: Float,
@@ -250,6 +309,7 @@ fun ChibiStageCompanion(
     isCallRinging: Boolean = false,
     notificationKey: String? = null,
     reducedMotionEnabled: Boolean = false,
+    cutoutType: CutoutType = CutoutType.PUNCH_HOLE,
     onPet: () -> Unit = {},
     onMascotBoundsChanged: (Int, Int, Int, Int) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier,
@@ -316,15 +376,16 @@ fun ChibiStageCompanion(
         label = "chibiBeat",
     )
 
+    val isWaterdrop = cutoutType == CutoutType.WATERDROP
     val idlePose = if (reducedMotionEnabled) {
-        Triple(IdleCyclePhase.WAVE_RIGHT, 38f, 10f)
+        Triple(IdleCyclePhase.WAVE_RIGHT, if (isWaterdrop) 46f else 38f, if (isWaterdrop) 12f else 10f)
     } else {
-        computeIdlePatrolPose(idleClockMs)
+        computeIdlePatrolPose(idleClockMs, cutoutType = cutoutType)
     }
 
     val targetZIndex = resolveChibiZIndex(activeState, notifPhase)
     val spriteSizeDp = if (activeState == ChibiState.IDLE || activeState == ChibiState.CALL) {
-        ChibiStageMetrics.IDLE_CHIBI_SPRITE_DP
+        if (variant == ChibiVariant.MATRIX_DOT_CAT) ChibiStageMetrics.IDLE_CHIBI_SPRITE_DP else 20f
     } else {
         ChibiStageMetrics.CHIBI_SPRITE_DP
     }
@@ -342,12 +403,14 @@ fun ChibiStageCompanion(
     val pulse = if (reducedMotionEnabled) 0f else sin(animBeat)
     val fastPulse = if (reducedMotionEnabled) 0f else sin(animBeat * 2f)
 
+    val topSafeFloorDp = if (isWaterdrop) pillTopDp + 4f else pillTopDp
+
     when (activeState) {
         ChibiState.IDLE -> {
             val (phase, patrolX, idleOffsetY) = idlePose
             targetX = patrolX
-            // Anchor shifted downward (+10dp) inside the 36dp pill so ears & Zzz remain strictly below top border (y >= 0)
-            targetY = (pillTopDp + idleOffsetY).coerceAtLeast(pillTopDp)
+            // Keep characters strictly clear of the top bezel edge (y >= topSafeFloorDp)
+            targetY = (pillTopDp + idleOffsetY).coerceAtLeast(topSafeFloorDp)
             when (phase) {
                 IdleCyclePhase.SLEEP_LEFT -> {
                     bodyTiltDeg = -6f
@@ -373,9 +436,9 @@ fun ChibiStageCompanion(
         }
 
         ChibiState.CALL -> {
-            // Nudged downward onto the lower-right curve of the call pill so 5G+ in the status bar stays unobstructed.
+            // Nudged downward onto the lower-right curve of the call pill so status icons stay unobstructed.
             targetX = computeCallCompactChibiXOffsetDp(pillWidthDp)
-            targetY = (computeCallCompactChibiYOffsetDp(pillTopDp) - abs(fastPulse) * 1.5f).coerceAtLeast(pillTopDp + 12f)
+            targetY = (computeCallCompactChibiYOffsetDp(pillTopDp, pillHeightDp) - abs(fastPulse) * 1.5f).coerceAtLeast(pillTopDp + 12f)
             if (isCallRinging) {
                 bodyTiltDeg = fastPulse * 6f
                 leftArmAngle = if (fastPulse > 0f) 35f else -65f
@@ -388,19 +451,19 @@ fun ChibiStageCompanion(
         }
 
         ChibiState.MUSIC -> {
-            // Steps outside the right edge of the music pill (pillRight + 6dp) and dances
+            // Steps outside the right edge of the music pill and grooves with rhythmic head-bop
             targetX = halfPill + 6f + (spriteSizeDp / 2f)
-            targetY = pillTopDp + 6f - abs(fastPulse) * 4f
+            targetY = (pillTopDp + (if (isWaterdrop) 7f else 6f) - abs(fastPulse) * 3.5f).coerceAtLeast(topSafeFloorDp)
             bodyTiltDeg = pulse * 9f
             leftArmAngle = -75f + fastPulse * 42f
             rightArmAngle = -75f - fastPulse * 42f
         }
 
         ChibiState.NOTIFICATION -> {
-            targetX = 56f
+            targetX = if (isWaterdrop) 64f else 56f
             if (notifPhase == NotifMascotPhase.PEEK) {
-                // Behind top edge of pill (zIndex 0f)
-                targetY = pillTopDp
+                // Behind top edge of pill (zIndex 0f); shifted down slightly on flush waterdrop bezel
+                targetY = if (isWaterdrop) topSafeFloorDp else pillTopDp
                 leftArmAngle = -35f
                 rightArmAngle = -35f
             } else {
@@ -414,7 +477,11 @@ fun ChibiStageCompanion(
 
         ChibiState.CHARGING -> {
             val rawLeadX = (-76f + 148f * (batteryPercent.coerceIn(0, 100) / 100f))
-            targetX = if (abs(rawLeadX) < 24f) 38f else rawLeadX
+            targetX = if (abs(rawLeadX) < (if (isWaterdrop) 32f else 24f)) {
+                if (isWaterdrop) 46f else 38f
+            } else {
+                rawLeadX
+            }
             targetY = pillBottomDp - 6f
             bodyTiltDeg = 16f + abs(fastPulse) * 4f
             leftArmAngle = -85f
@@ -422,8 +489,8 @@ fun ChibiStageCompanion(
         }
 
         ChibiState.PET -> {
-            targetX = 38f
-            targetY = (pillTopDp + 8f).coerceAtLeast(pillTopDp)
+            targetX = if (isWaterdrop) 46f else 38f
+            targetY = (pillTopDp + 10f).coerceAtLeast(topSafeFloorDp)
             bodyTiltDeg = fastPulse * 8f
             leftArmAngle = -140f
             rightArmAngle = -140f
@@ -442,9 +509,9 @@ fun ChibiStageCompanion(
     )
 
     val petHopY = if (activeState == ChibiState.IDLE || activeState == ChibiState.CALL) {
-        (animatedY + (petHop.value * 0.5f)).coerceAtLeast(pillTopDp)
+        (animatedY + (petHop.value * 0.5f)).coerceAtLeast(topSafeFloorDp)
     } else {
-        animatedY + petHop.value
+        (animatedY + petHop.value).coerceAtLeast(topSafeFloorDp)
     }
 
     Box(
@@ -543,6 +610,68 @@ fun ChibiExpandedCallHeaderBadge(
     }
 }
 
+/**
+ * Lightweight standalone animated preview canvas for companion cards & pickers.
+ */
+@Composable
+fun ChibiCharacterPreviewCanvas(
+    variant: ChibiVariant,
+    state: ChibiState = ChibiState.IDLE,
+    reducedMotion: Boolean = false,
+    sizeDp: Dp = 30.dp,
+    modifier: Modifier = Modifier,
+) {
+    val infinite = rememberInfiniteTransition(label = "chibiPreviewAnim")
+    val beat by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "chibiPreviewBeat",
+    )
+    val pulse = if (reducedMotion) 0f else sin(beat)
+    val fastPulse = if (reducedMotion) 0f else sin(beat * 2f)
+    val bobDp = when {
+        reducedMotion -> 0f
+        state == ChibiState.MUSIC -> -abs(fastPulse) * 2.5f
+        else -> -abs(pulse) * 1.5f
+    }
+    val tiltDeg = when {
+        reducedMotion -> 0f
+        state == ChibiState.MUSIC -> pulse * 8f
+        else -> pulse * 3f
+    }
+    val (lArm, rArm) = when (state) {
+        ChibiState.MUSIC -> (-75f + fastPulse * 35f) to (-75f - fastPulse * 35f)
+        ChibiState.CHARGING -> -85f to -95f
+        ChibiState.CALL -> -125f to -125f
+        else -> 12f to (-115f + fastPulse * 15f)
+    }
+    Box(
+        modifier = modifier
+            .offset { IntOffset(0, bobDp.dp.roundToPx()) }
+            .size(sizeDp)
+            .graphicsLayer { rotationZ = tiltDeg },
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawArticulatedChibi(
+                variant = variant,
+                state = state,
+                idlePhase = IdleCyclePhase.WAVE_RIGHT,
+                notifPhase = NotifMascotPhase.PEEK,
+                isCallRinging = state == ChibiState.CALL,
+                beatRad = if (reducedMotion) 0f else beat,
+                leftArmDeg = lArm,
+                rightArmDeg = rArm,
+                heartProgress = 0f,
+                reducedMotion = reducedMotion,
+            )
+        }
+    }
+}
+
 private fun DrawScope.drawArticulatedChibi(
     variant: ChibiVariant,
     state: ChibiState,
@@ -555,6 +684,21 @@ private fun DrawScope.drawArticulatedChibi(
     heartProgress: Float,
     reducedMotion: Boolean,
 ) {
+    if (variant != ChibiVariant.MATRIX_DOT_CAT) {
+        drawChibiAnimeCharacter(
+            variant = variant,
+            state = state,
+            idlePhase = idlePhase,
+            notifPhase = notifPhase,
+            isCallRinging = isCallRinging,
+            beatRad = beatRad,
+            leftArmDeg = leftArmDeg,
+            rightArmDeg = rightArmDeg,
+            heartProgress = heartProgress,
+            reducedMotion = reducedMotion,
+        )
+        return
+    }
     val w = size.width
     val h = size.height
     val cx = w / 2f
@@ -655,26 +799,7 @@ private fun DrawScope.drawArticulatedChibi(
         style = outlineStroke,
     )
 
-    // Variant brow accent
-    if (variant == ChibiVariant.GLYPH_CHIBI) {
-        drawArc(
-            color = ChibiRed,
-            startAngle = 210f,
-            sweepAngle = 120f,
-            useCenter = false,
-            topLeft = Offset(cx - headRx * 0.5f, headCenter.y - headRy * 0.88f),
-            size = Size(headRx, headRy * 0.5f),
-            style = Stroke(width = strokeW * 0.85f, cap = StrokeCap.Round),
-        )
-    } else if (variant == ChibiVariant.TAPE_CHIBI) {
-        drawLine(
-            color = ChibiRed,
-            start = Offset(cx - headRx * 0.55f, headCenter.y - headRy * 0.65f),
-            end = Offset(cx + headRx * 0.55f, headCenter.y - headRy * 0.65f),
-            strokeWidth = strokeW,
-            cap = StrokeCap.Round,
-        )
-    }
+    // Signature red/white Matrix Dot Cat face contour
 
     // 5. Expressive Eyes & Mouth
     val eyeY = headCenter.y + headRy * 0.05f

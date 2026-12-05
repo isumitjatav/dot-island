@@ -1,9 +1,12 @@
 package com.nothing.island.ai.ui
 
+import com.nothing.island.ai.CutoutType
 import com.nothing.island.ai.ui.components.ChibiState
 import com.nothing.island.ai.ui.components.ChibiVariant
 import com.nothing.island.ai.ui.components.IdleCyclePhase
 import com.nothing.island.ai.ui.components.NotifMascotPhase
+import com.nothing.island.ai.ui.components.computeCallCompactChibiXOffsetDp
+import com.nothing.island.ai.ui.components.computeCallCompactChibiYOffsetDp
 import com.nothing.island.ai.ui.components.computeCompactStageWindowSpec
 import com.nothing.island.ai.ui.components.computeIdlePatrolPose
 import com.nothing.island.ai.ui.components.resolveChibiState
@@ -199,8 +202,55 @@ class ChibiMascotUnitTest {
 
     @Test
     fun resolveChibiVariant_mapsStoredSpriteNames() {
-        assertEquals(ChibiVariant.DOT_CHIBI, resolveChibiVariant("DOTCAT"))
-        assertEquals(ChibiVariant.GLYPH_CHIBI, resolveChibiVariant("GLYPH_ORB"))
-        assertEquals(ChibiVariant.TAPE_CHIBI, resolveChibiVariant("TAPE_BUDDY"))
+        assertEquals(12, ChibiVariant.values().size)
+        assertEquals(ChibiVariant.MATRIX_DOT_CAT, resolveChibiVariant("CAT"))
+        assertEquals(ChibiVariant.MATRIX_DOT_CAT, resolveChibiVariant("DOTCAT"))
+        assertEquals(ChibiVariant.MATRIX_DOT_CAT, resolveChibiVariant("MATRIX_DOT_CAT"))
+
+        ChibiVariant.values().forEach { expected ->
+            assertEquals(expected, resolveChibiVariant(expected.name))
+            assertEquals(expected, resolveChibiVariant(expected.displayName))
+        }
+
+        // Removed legacy mascots gracefully fall back to Matrix Dot Cat
+        listOf("GLYPH_ORB", "TAPE_BUDDY", "GHOST", "ROBOT", "OWL", "BEE", "").forEach { removed ->
+            assertEquals(ChibiVariant.MATRIX_DOT_CAT, resolveChibiVariant(removed))
+        }
+    }
+
+    @Test
+    fun waterdropCutout_idlePatrolAndCallChibiClearTopEdge() {
+        val shoulderPose = computeIdlePatrolPose(
+            cycleElapsedMs = 1_500L,
+            cutoutType = CutoutType.WATERDROP,
+        )
+        assertTrue(shoulderPose.second <= -46f)
+        assertTrue(shoulderPose.third >= 4f)
+
+        val hopOverBezelPose = computeIdlePatrolPose(
+            cycleElapsedMs = 6_600L,
+            cutoutType = CutoutType.WATERDROP,
+        )
+        assertTrue(hopOverBezelPose.third >= 4f)
+
+        val callY = computeCallCompactChibiYOffsetDp(pillTopDp = 0f, pillHeightDp = 40f)
+        assertTrue(callY >= 20f)
+        assertTrue(computeCallCompactChibiXOffsetDp(216f) >= 100f)
+
+        val waterdropSpec = computeCompactStageWindowSpec(
+            compactWidthDp = 156f,
+            compactHeightDp = 40f,
+            mascotEnabled = true,
+            isDualPill = false,
+            isEarbudActive = false,
+            isSystemAlertActive = false,
+            isCallActive = true,
+            hasActiveNotification = false,
+            isMusicPlaying = false,
+            isChargingActive = false,
+            cutoutType = CutoutType.WATERDROP,
+        )
+        assertTrue(waterdropSpec.heightDp >= 44f)
+        assertTrue(waterdropSpec.widthDp >= 232f)
     }
 }

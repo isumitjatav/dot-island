@@ -383,7 +383,7 @@ fun NotificationCard(
         }
     }
 
-    val cardShape = if (isCameraCutoutEnabled) currentNotchedCardShape() else RoundedCornerShape(26.dp)
+    val cardShape = resolvedExpandedCardShape(isCameraCutoutEnabled = isCameraCutoutEnabled, punchHoleCornerRadiusDp = 26f)
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
     val swipeThresholdPx = 40f

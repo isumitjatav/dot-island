@@ -143,7 +143,7 @@ fun MusicExpandedView(
             launchActiveMediaApp(context, trackState, onCollapse)
         }
     }
-    val cardShape = if (isCameraCutoutEnabled) currentNotchedCardShape() else RoundedCornerShape(26.dp)
+    val cardShape = resolvedExpandedCardShape(isCameraCutoutEnabled = isCameraCutoutEnabled, punchHoleCornerRadiusDp = 26f)
     val accentColor = preferences.resolveAccent(trackState.dominantColor)
 
     var totalDrag by remember { mutableFloatStateOf(0f) }

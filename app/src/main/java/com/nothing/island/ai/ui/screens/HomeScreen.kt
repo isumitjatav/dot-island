@@ -58,13 +58,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nothing.island.ai.CutoutDetector
 import com.nothing.island.ai.CutoutGeometry
+import com.nothing.island.ai.CutoutType
 import com.nothing.island.ai.data.IslandPreferencesRepository
 import com.nothing.island.ai.navigation.IslandDestination
+import com.nothing.island.ai.ui.components.CutoutTypeSegmentedSelector
 import com.nothing.island.ai.ui.components.DotMatrixGlyph
 import com.nothing.island.ai.ui.components.DotMatrixPatterns
 import com.nothing.island.ai.ui.components.IslandCard
 import com.nothing.island.ai.ui.components.NothingSwitch
 import com.nothing.island.ai.ui.components.SectionHeader
+import com.nothing.island.ai.ui.components.WaterdropDetectedBanner
+import com.nothing.island.ai.ui.components.WaterdropNotchBezelOverlay
 import com.nothing.island.ai.ui.theme.NothingDivider
 import com.nothing.island.ai.ui.theme.NothingElevatedSurface
 import com.nothing.island.ai.ui.theme.NothingMutedText
@@ -264,6 +268,35 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(6.dp))
 
+        CutoutTypeSegmentedSelector(
+            selected = prefs.cutoutType,
+            onSelect = { selectedType ->
+                coroutineScope.launch {
+                    preferencesRepository.applyCutoutPreset(selectedType)
+                }
+            },
+        )
+
+        val showWaterdropPrompt = geometry.detectedCutoutType == CutoutType.WATERDROP &&
+            prefs.cutoutType != CutoutType.WATERDROP &&
+            !prefs.waterdropPromptDismissed
+        WaterdropDetectedBanner(
+            visible = showWaterdropPrompt,
+            onApply = {
+                coroutineScope.launch {
+                    preferencesRepository.applyCutoutPreset(CutoutType.WATERDROP)
+                }
+            },
+            onDismiss = {
+                coroutineScope.launch {
+                    preferencesRepository.dismissWaterdropPrompt()
+                }
+            },
+            modifier = Modifier.padding(top = 8.dp),
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
         // Phone-Bezel Stage Container
         var liveOffsetX by remember(prefs.horizontalOffsetDp) { mutableFloatStateOf(prefs.horizontalOffsetDp) }
         var liveOffsetY by remember(prefs.topMarginDp) { mutableFloatStateOf(prefs.topMarginDp) }
@@ -279,6 +312,7 @@ fun HomeScreen(
             label = "bezel_offset_y"
         )
 
+        val isWaterdropCutout = prefs.cutoutType == CutoutType.WATERDROP
         val stageShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
         Box(
             modifier = Modifier
@@ -287,32 +321,17 @@ fun HomeScreen(
                 .clip(stageShape)
                 .background(Color(0xFF0D0D0D))
                 .border(1.dp, NothingDivider, stageShape)
-                .padding(12.dp),
+                .padding(horizontal = 12.dp, vertical = if (isWaterdropCutout) 0.dp else 12.dp),
             contentAlignment = Alignment.TopCenter
         ) {
-            // Simulated Camera Cutout Dot
-            Box(
-                modifier = Modifier
-                    .padding(top = 10.dp)
-                    .size(14.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF030303))
-                    .border(1.dp, Color(0x33FFFFFF), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                // Subtle camera lens glass reflection
-                Box(
-                    modifier = Modifier
-                        .size(4.dp)
-                        .clip(CircleShape)
-                        .background(Color(0x884070A0))
-                )
-            }
-
-            // Interactive Draggable Pill
+            // Interactive Draggable Pill (renders beneath physical cutout indicator)
             val pillWidthDp = prefs.compactWidthDp.dp
             val pillHeightDp = prefs.compactHeightDp.dp
-            val pillCornerRadiusDp = prefs.cornerRadiusDp.dp
+            val pillShape = CutoutDetector.capsuleShape(
+                cutoutType = prefs.cutoutType,
+                bottomCornerRadiusDp = prefs.cornerRadiusDp,
+                isExpanded = false,
+            )
 
             Box(
                 modifier = Modifier
@@ -323,9 +342,9 @@ fun HomeScreen(
                         )
                     }
                     .size(width = pillWidthDp, height = pillHeightDp)
-                    .clip(RoundedCornerShape(pillCornerRadiusDp))
+                    .clip(pillShape)
                     .background(Color(0xFF000000))
-                    .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(pillCornerRadiusDp))
+                    .border(1.dp, Color(0x40FFFFFF), pillShape)
                     .pointerInput(Unit) {
                         detectDragGestures(
                             onDragEnd = {
@@ -365,12 +384,37 @@ fun HomeScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "DRAG TO ALIGN",
+                        text = if (isWaterdropCutout) "DRAG" else "DRAG TO ALIGN",
                         color = Color.White.copy(alpha = 0.85f),
                         fontSize = 9.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp
+                    )
+                }
+            }
+
+            if (isWaterdropCutout) {
+                WaterdropNotchBezelOverlay(
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+            } else {
+                // Simulated Camera Cutout Dot overlaid above pill for alignment visibility
+                Box(
+                    modifier = Modifier
+                        .padding(top = 10.dp)
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF030303))
+                        .border(1.dp, Color(0x44FFFFFF), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Subtle camera lens glass reflection
+                    Box(
+                        modifier = Modifier
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x884070A0))
                     )
                 }
             }
@@ -392,7 +436,11 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Drag the pill with your finger to center on your punch-hole",
+                    text = if (isWaterdropCutout) {
+                        "Drag the pill to clear the top-edge waterdrop notch"
+                    } else {
+                        "Drag the pill with your finger to center on your punch-hole"
+                    },
                     color = NothingMutedText,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace
@@ -419,9 +467,9 @@ fun HomeScreen(
                         fontWeight = FontWeight.Bold
                     )
                     val sizeLabel = when {
-                        prefs.compactWidthDp < 114f -> "Compact (104dp)"
-                        prefs.compactWidthDp > 140f -> "Wide (152dp)"
-                        else -> "Standard (124dp)"
+                        prefs.compactWidthDp < 114f -> "Compact (${prefs.compactWidthDp.toInt()}dp)"
+                        prefs.compactWidthDp > 140f -> "Wide (${prefs.compactWidthDp.toInt()}dp)"
+                        else -> "Standard (${prefs.compactWidthDp.toInt()}dp)"
                     }
                     Text(
                         text = sizeLabel,
@@ -643,6 +691,49 @@ fun HomeScreen(
                     }
                 }
 
+                // Expanded Card U-Notch Cutout Toggle
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(NothingElevatedSurface)
+                        .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val nextEnabled = !prefs.isCameraCutoutEnabled
+                            coroutineScope.launch {
+                                preferencesRepository.updateCameraCutoutEnabled(nextEnabled)
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Expanded Card U-Notch",
+                            color = NothingPrimaryText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Contour expanded cards around camera cutout",
+                            color = NothingSecondaryText,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    NothingSwitch(
+                        checked = prefs.isCameraCutoutEnabled,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            coroutineScope.launch {
+                                preferencesRepository.updateCameraCutoutEnabled(enabled)
+                            }
+                        }
+                    )
+                }
+
                 // One-tap Reset Button
                 Box(
                     modifier = Modifier
@@ -652,17 +743,11 @@ fun HomeScreen(
                         .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val targetPreset = CutoutDetector.presetFor(prefs.cutoutType)
                             liveOffsetX = 0f
-                            liveOffsetY = 10f
+                            liveOffsetY = targetPreset.topMarginDp
                             coroutineScope.launch {
-                                preferencesRepository.updateLiveCalibration(
-                                    compactWidthDp = CutoutDetector.DEFAULT_COMPACT_WIDTH_DP,
-                                    compactHeightDp = CutoutDetector.DEFAULT_COMPACT_VISIBLE_HEIGHT_DP,
-                                    cornerRadiusDp = CutoutDetector.DEFAULT_COMPACT_CORNER_RADIUS_DP,
-                                    topMarginDp = CutoutDetector.DEFAULT_TOP_MARGIN_DP,
-                                    horizontalOffsetDp = 0f
-                                )
-                                preferencesRepository.persistCurrentCalibration()
+                                preferencesRepository.applyCutoutPreset(prefs.cutoutType)
                             }
                         }
                         .padding(vertical = 12.dp),

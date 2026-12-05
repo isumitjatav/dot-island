@@ -14,6 +14,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.nothing.island.ai.CutoutDetector
+import com.nothing.island.ai.CutoutType
 import com.nothing.island.ai.gestures.GestureAction
 import com.nothing.island.ai.gestures.GesturePreferences
 import com.nothing.island.ai.gestures.NotchDisappearMode
@@ -26,6 +27,8 @@ import com.nothing.island.ai.notifications.NotificationAnimationStyle
 import com.nothing.island.ai.notifications.NotificationPreferences
 import com.nothing.island.ai.notifications.NotificationPreviewMode
 import com.nothing.island.ai.system.SystemEventsPreferences
+import com.nothing.island.ai.ui.components.ChibiVariant
+import com.nothing.island.ai.ui.components.resolveChibiVariant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,7 +65,7 @@ data class IslandPreferences(
     val presetName: String = "Nothing Minimal",
     val accentColorHex: Long = 0xFFD71920L, // NothingPrimaryAccent (NothingRed)
     val mascotEnabled: Boolean = false,
-    val mascotSpriteName: String = "CAT",
+    val mascotSpriteName: String = ChibiVariant.MATRIX_DOT_CAT.name,
     val pillBackgroundColorHex: Long = 0xFF000000L,
     val isCameraCutoutEnabled: Boolean = false,
     val autoHideInGames: Boolean = true,
@@ -70,6 +73,9 @@ data class IslandPreferences(
     val expandedOffsetY: Float = 0f,
     val expandedNotchWidth: Float = 38f,
     val expandedNotchDepth: Float = 28f,
+    val cutoutType: CutoutType = CutoutType.PUNCH_HOLE,
+    val hasManualCalibration: Boolean = false,
+    val waterdropPromptDismissed: Boolean = false,
 )
 
 /** Context extension for single-instance Preferences DataStore */
@@ -110,6 +116,9 @@ class IslandPreferencesRepository internal constructor(
             expandedOffsetY = 0f,
             expandedNotchWidth = 38f,
             expandedNotchDepth = 28f,
+            cutoutType = CutoutType.PUNCH_HOLE,
+            hasManualCalibration = false,
+            waterdropPromptDismissed = false,
         )
 
         // Legacy 32 presets gallery names to fall back safely to Nothing Classic
@@ -174,6 +183,9 @@ class IslandPreferencesRepository internal constructor(
         val EXPANDED_OFFSET_Y = floatPreferencesKey("expanded_offset_y")
         val EXPANDED_NOTCH_WIDTH = floatPreferencesKey("expanded_notch_width")
         val EXPANDED_NOTCH_DEPTH = floatPreferencesKey("expanded_notch_depth")
+        val CUTOUT_TYPE = stringPreferencesKey("cutout_type")
+        val HAS_MANUAL_CALIBRATION = booleanPreferencesKey("has_manual_calibration")
+        val WATERDROP_PROMPT_DISMISSED = booleanPreferencesKey("waterdrop_prompt_dismissed")
     }
 
     object NotificationPreferencesKeys {
@@ -485,6 +497,13 @@ class IslandPreferencesRepository internal constructor(
             rawPreset
         }
 
+        val rawCutoutType = preferences[PreferencesKeys.CUTOUT_TYPE]
+        val parsedCutoutType = rawCutoutType?.let { name ->
+            runCatching { CutoutType.valueOf(name) }.getOrNull()
+        } ?: HARDWARE_DEFAULTS.cutoutType
+
+        val rawMascot = preferences[PreferencesKeys.MASCOT_SPRITE_NAME] ?: HARDWARE_DEFAULTS.mascotSpriteName
+        val safeMascot = resolveChibiVariant(rawMascot).name
         return IslandPreferences(
             compactWidthDp = preferences[PreferencesKeys.COMPACT_WIDTH_DP] ?: HARDWARE_DEFAULTS.compactWidthDp,
             compactHeightDp = preferences[PreferencesKeys.COMPACT_HEIGHT_DP] ?: HARDWARE_DEFAULTS.compactHeightDp,
@@ -500,7 +519,7 @@ class IslandPreferencesRepository internal constructor(
             presetName = safePreset,
             accentColorHex = preferences[PreferencesKeys.ACCENT_COLOR_HEX] ?: HARDWARE_DEFAULTS.accentColorHex,
             mascotEnabled = preferences[PreferencesKeys.MASCOT_ENABLED] ?: HARDWARE_DEFAULTS.mascotEnabled,
-            mascotSpriteName = preferences[PreferencesKeys.MASCOT_SPRITE_NAME] ?: HARDWARE_DEFAULTS.mascotSpriteName,
+            mascotSpriteName = safeMascot,
             pillBackgroundColorHex = safePillBg,
             isCameraCutoutEnabled = preferences[PreferencesKeys.CAMERA_CUTOUT_ENABLED] ?: HARDWARE_DEFAULTS.isCameraCutoutEnabled,
             autoHideInGames = preferences[PreferencesKeys.AUTO_HIDE_IN_GAMES] ?: HARDWARE_DEFAULTS.autoHideInGames,
@@ -508,6 +527,9 @@ class IslandPreferencesRepository internal constructor(
             expandedOffsetY = preferences[PreferencesKeys.EXPANDED_OFFSET_Y] ?: HARDWARE_DEFAULTS.expandedOffsetY,
             expandedNotchWidth = preferences[PreferencesKeys.EXPANDED_NOTCH_WIDTH] ?: HARDWARE_DEFAULTS.expandedNotchWidth,
             expandedNotchDepth = preferences[PreferencesKeys.EXPANDED_NOTCH_DEPTH] ?: HARDWARE_DEFAULTS.expandedNotchDepth,
+            cutoutType = parsedCutoutType,
+            hasManualCalibration = preferences[PreferencesKeys.HAS_MANUAL_CALIBRATION] ?: HARDWARE_DEFAULTS.hasManualCalibration,
+            waterdropPromptDismissed = preferences[PreferencesKeys.WATERDROP_PROMPT_DISMISSED] ?: HARDWARE_DEFAULTS.waterdropPromptDismissed,
         )
     }
 
@@ -594,13 +616,14 @@ class IslandPreferencesRepository internal constructor(
     }
 
     suspend fun updateMascot(enabled: Boolean, spriteName: String) {
+        val safeSprite = resolveChibiVariant(spriteName).name
         _livePreferences.value = _livePreferences.value.copy(
             mascotEnabled = enabled,
-            mascotSpriteName = spriteName,
+            mascotSpriteName = safeSprite,
         )
         dataStore.edit { prefs ->
             prefs[PreferencesKeys.MASCOT_ENABLED] = enabled
-            prefs[PreferencesKeys.MASCOT_SPRITE_NAME] = spriteName
+            prefs[PreferencesKeys.MASCOT_SPRITE_NAME] = safeSprite
         }
     }
 
@@ -650,6 +673,7 @@ class IslandPreferencesRepository internal constructor(
             expandedOffsetY = expandedOffsetY.coerceIn(-30f, 30f),
             expandedNotchWidth = expandedNotchWidth.coerceIn(24f, 64f),
             expandedNotchDepth = expandedNotchDepth.coerceIn(16f, 48f),
+            hasManualCalibration = true,
         )
     }
 
@@ -673,6 +697,7 @@ class IslandPreferencesRepository internal constructor(
             expandedOffsetY = current.expandedOffsetY,
             expandedNotchWidth = current.expandedNotchWidth,
             expandedNotchDepth = current.expandedNotchDepth,
+            cutoutType = current.cutoutType,
         )
     }
 
@@ -693,6 +718,8 @@ class IslandPreferencesRepository internal constructor(
         expandedOffsetY: Float = _livePreferences.value.expandedOffsetY,
         expandedNotchWidth: Float = _livePreferences.value.expandedNotchWidth,
         expandedNotchDepth: Float = _livePreferences.value.expandedNotchDepth,
+        cutoutType: CutoutType = _livePreferences.value.cutoutType,
+        hasManualCalibration: Boolean = true,
     ) {
         try {
             dataStore.edit { preferences ->
@@ -709,9 +736,109 @@ class IslandPreferencesRepository internal constructor(
                 preferences[PreferencesKeys.EXPANDED_OFFSET_Y] = expandedOffsetY.coerceIn(-30f, 30f)
                 preferences[PreferencesKeys.EXPANDED_NOTCH_WIDTH] = expandedNotchWidth.coerceIn(24f, 64f)
                 preferences[PreferencesKeys.EXPANDED_NOTCH_DEPTH] = expandedNotchDepth.coerceIn(16f, 48f)
+                preferences[PreferencesKeys.CUTOUT_TYPE] = cutoutType.name
+                preferences[PreferencesKeys.HAS_MANUAL_CALIBRATION] = hasManualCalibration
             }
         } catch (e: IOException) {
             Log.e(TAG, "Failed to persist calibration to DataStore", e)
+        }
+    }
+
+    /**
+     * Applies one-tap calibration presets for [CutoutType.PUNCH_HOLE] (`124x36dp`, `y=9dp`, `r=18dp`)
+     * or [CutoutType.WATERDROP] (`156x40dp`, `y=0dp`, `r=20dp`).
+     */
+    suspend fun applyCutoutPreset(
+        cutoutType: CutoutType,
+        isAutoApplied: Boolean = false,
+    ) {
+        val preset = CutoutDetector.presetFor(cutoutType)
+        val markManual = !isAutoApplied
+        _livePreferences.value = _livePreferences.value.copy(
+            cutoutType = cutoutType,
+            compactWidthDp = preset.compactWidthDp,
+            compactHeightDp = preset.compactHeightDp,
+            cornerRadiusDp = preset.cornerRadiusDp,
+            topMarginDp = preset.topMarginDp,
+            horizontalOffsetDp = 0f,
+            hasManualCalibration = _livePreferences.value.hasManualCalibration || markManual,
+            waterdropPromptDismissed = if (cutoutType == CutoutType.WATERDROP) false else _livePreferences.value.waterdropPromptDismissed,
+        )
+        try {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.CUTOUT_TYPE] = cutoutType.name
+                preferences[PreferencesKeys.COMPACT_WIDTH_DP] = preset.compactWidthDp
+                preferences[PreferencesKeys.COMPACT_HEIGHT_DP] = preset.compactHeightDp
+                preferences[PreferencesKeys.CORNER_RADIUS_DP] = preset.cornerRadiusDp
+                preferences[PreferencesKeys.TOP_MARGIN_DP] = preset.topMarginDp
+                preferences[PreferencesKeys.HORIZONTAL_OFFSET_DP] = 0f
+                if (markManual) {
+                    preferences[PreferencesKeys.HAS_MANUAL_CALIBRATION] = true
+                }
+                if (cutoutType == CutoutType.WATERDROP) {
+                    preferences[PreferencesKeys.WATERDROP_PROMPT_DISMISSED] = false
+                }
+            }
+        } catch (e: IOException) {
+            Log.e(TAG, "Failed to persist cutout preset to DataStore", e)
+        }
+    }
+
+    /**
+     * Auto-applies the detected [CutoutType.WATERDROP] preset strictly on a fresh install
+     * when the user has not yet chosen a cutout type or manually adjusted calibration sliders.
+     * Never overrides an existing user's saved punch-hole calibration.
+     */
+    suspend fun autoApplyDetectedCutoutIfUnset(detectedType: CutoutType): Boolean {
+        if (detectedType != CutoutType.WATERDROP) return false
+        return try {
+            var shouldAutoApply = false
+            dataStore.edit { preferences ->
+                val hasCustomState =
+                    preferences[PreferencesKeys.ONBOARDING_COMPLETED] == true ||
+                    preferences[PreferencesKeys.HAS_MANUAL_CALIBRATION] == true ||
+                    preferences.contains(PreferencesKeys.CUTOUT_TYPE) ||
+                    preferences.contains(PreferencesKeys.COMPACT_WIDTH_DP) ||
+                    preferences.contains(PreferencesKeys.COMPACT_HEIGHT_DP) ||
+                    preferences.contains(PreferencesKeys.TOP_MARGIN_DP) ||
+                    preferences.contains(PreferencesKeys.CORNER_RADIUS_DP)
+                if (!hasCustomState) {
+                    shouldAutoApply = true
+                    val preset = CutoutDetector.presetFor(CutoutType.WATERDROP)
+                    preferences[PreferencesKeys.CUTOUT_TYPE] = CutoutType.WATERDROP.name
+                    preferences[PreferencesKeys.COMPACT_WIDTH_DP] = preset.compactWidthDp
+                    preferences[PreferencesKeys.COMPACT_HEIGHT_DP] = preset.compactHeightDp
+                    preferences[PreferencesKeys.CORNER_RADIUS_DP] = preset.cornerRadiusDp
+                    preferences[PreferencesKeys.TOP_MARGIN_DP] = preset.topMarginDp
+                    preferences[PreferencesKeys.HORIZONTAL_OFFSET_DP] = 0f
+                }
+            }
+            if (shouldAutoApply) {
+                val preset = CutoutDetector.presetFor(CutoutType.WATERDROP)
+                _livePreferences.value = _livePreferences.value.copy(
+                    cutoutType = CutoutType.WATERDROP,
+                    compactWidthDp = preset.compactWidthDp,
+                    compactHeightDp = preset.compactHeightDp,
+                    cornerRadiusDp = preset.cornerRadiusDp,
+                    topMarginDp = preset.topMarginDp,
+                    horizontalOffsetDp = 0f,
+                )
+            }
+            shouldAutoApply
+        } catch (e: IOException) {
+            Log.e(TAG, "Failed to auto-apply detected cutout preset", e)
+            false
+        }
+    }
+
+    suspend fun dismissWaterdropPrompt() {
+        _livePreferences.value = _livePreferences.value.copy(waterdropPromptDismissed = true)
+        try {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.WATERDROP_PROMPT_DISMISSED] = true
+            }
+        } catch (e: IOException) {
+            Log.e(TAG, "Failed to persist waterdrop prompt dismissal", e)
         }
     }
 

@@ -452,6 +452,7 @@ fun CompactMusicProgressBorder(
     progressFraction: Float,
     accentColor: Color,
     cornerRadiusDp: Dp = 18.dp,
+    topCornerRadiusDp: Dp = cornerRadiusDp,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier.fillMaxSize()) {
@@ -460,7 +461,8 @@ fun CompactMusicProgressBorder(
         if (w <= 0f || h <= 0f || w.isNaN() || h.isNaN()) return@Canvas
 
         val strokeWidthPx = 2.dp.toPx()
-        val cornerRadiusPx = cornerRadiusDp.toPx().coerceIn(0f, h / 2f)
+        val botRadiusPx = cornerRadiusDp.toPx().coerceIn(0f, h / 2f)
+        val topRadiusPx = topCornerRadiusDp.toPx().coerceIn(0f, h / 2f)
 
         val strokeOffset = strokeWidthPx / 2f
         val rectW = (w - strokeWidthPx).coerceAtLeast(1f)
@@ -473,7 +475,10 @@ fun CompactMusicProgressBorder(
                         offset = Offset(strokeOffset, strokeOffset),
                         size = Size(rectW, rectH)
                     ),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerRadiusPx, cornerRadiusPx)
+                    topLeft = androidx.compose.ui.geometry.CornerRadius(topRadiusPx, topRadiusPx),
+                    topRight = androidx.compose.ui.geometry.CornerRadius(topRadiusPx, topRadiusPx),
+                    bottomLeft = androidx.compose.ui.geometry.CornerRadius(botRadiusPx, botRadiusPx),
+                    bottomRight = androidx.compose.ui.geometry.CornerRadius(botRadiusPx, botRadiusPx),
                 )
             )
         }

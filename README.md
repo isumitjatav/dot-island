@@ -47,14 +47,14 @@ Dot Island turns the camera punch-hole on Android 10+ devices into a responsive,
 
 ## Key Features
 
-- **Universal Punch-Hole Calibration (`124dp × 36dp` Capsule)**  
-  Reads hardware `DisplayCutout` insets automatically and exposes fine X/Y offset, size, corner-radius, and independent expanded U-notch sliders in **Studios → Geometry Calibration** for center, left, or pill cutouts.
+- **Universal Punch-Hole & Waterdrop / U-Notch Calibration**  
+  Reads hardware `DisplayCutout` insets automatically with one-tap **Punch-Hole** (`124dp × 36dp`) and **Waterdrop / Teardrop** (`156dp × 40dp`, flush `y = 0dp` top-bezel anchor) presets, plus fine X/Y offset, size, corner-radius, and independent expanded U-notch sliders in **Studios → Geometry Calibration**.
 - **Live In-Call Controls, Contact Lookup & Telephony Protection**  
   Distinguishes outgoing `CALLING...` from answered calls via `Notification.EXTRA_SHOW_CHRONOMETER` and `notification.when`, keeping the timer at `00:00` until pickup, with live controls (Speaker, Mute, Hold/Swap/Merge Call Waiting, DTMF Keypad, Answer/Decline), saved `ContactsContract.PhoneLookup` caller name & photo resolution, proximity ear-touch guard (`PROXIMITY_SCREEN_OFF_WAKE_LOCK` + `Sensor.TYPE_PROXIMITY`), default-dialer ringtone/vibration handling, and missed-call capsules with quick **Call Back** & Notification History persistence.
 - **Compact & Expanded Music Visualizer**  
   Syncs with Android `MediaSession` playback for animated audio visualizers, seek/transport controls, output device badges, and idle compact pill swipe-to-resume.
-- **Reactive Pixel Chibi Companion**  
-  Expressive pixel companions (`CAT`, `DOTCAT`, `GLYPHORB`, `TAPE BUDDY`) react physically to idle states, music playback, active calls, and taps without blocking underlying status bar icons or touch targets.
+- **Matrix Dot Cat + 11 Chibi Anime Companions**  
+  Keep the signature **Matrix Dot Cat** (default) or equip 11 minimalist Chibi Anime characters (**Kitsune Shrine Spirit**, **Neko Café Chibi**, **Cyber Netrunner Chibi**, **Mecha Pilot Chibi**, **Magical Star Girl**, **Samurai Ronin Chibi**, **Shinobi Shadow Chibi**, **Alchemist Witch Chibi**, **Oni Horned Chibi**, **Space Astronaut Chibi**, **Lo-Fi Study Chibi**) rendered in crisp AMOLED Compose `Canvas` with `- -` blink, `^ ^` music, `> <` charging, and `!` call reactions without blocking status icons or touch targets.
 - **100% Offline, Zero-Internet Privacy**  
   Notifications, media metadata, call states, Bluetooth battery readouts, and preferences stay strictly in memory and local Jetpack DataStore. No analytics SDKs, no cloud sync, and **no `android.permission.INTERNET`**.
 - **Smart Game-Mode Auto-Hide & Charging Telemetry**  
@@ -66,14 +66,14 @@ Dot Island turns the camera punch-hole on Android 10+ devices into a responsive,
 
 1. **Download Signed APK (or Track in Obtainium):** Grab `DotIsland-v1.3.1.apk` from the **[Latest GitHub Release](https://github.com/isumitjatav/dot-island/releases/latest)**, or paste `https://github.com/isumitjatav/dot-island` into **[Obtainium](https://obtainium.imranr.dev/)** for automatic release tracking.
 2. **Grant Core Permissions:** Allow installation from your browser, open **Dot Island**, and enable **Display over other apps** and **Notification access** *(optional: enable Accessibility for top-bar anchoring/screenshot actions, or Contacts/Phone permissions for caller lookup and in-capsule calling)*.
-3. **Calibrate & Start:** Open **Studios → Geometry Calibration** to align around your punch-hole and tap **Start Dot Island**.
+3. **Calibrate & Start:** Open **Studios → Geometry Calibration** (or use Onboarding) to choose **Punch-Hole** or **Waterdrop** preset, fine-tune alignment around your cutout, and tap **Start Dot Island**.
 
 ---
 
 ## Tech Stack & Verification
 
 - **Stack:** Kotlin, Jetpack Compose (`BOM 2024.12.01`), Material 3, AMOLED dot-matrix design tokens (`#000000` / `#111111` / `#FFFFFF` / `#D71921`), `minSdk 29` (Android 10+), `targetSdk 36`.
-- **Tests:** **429** JVM unit tests passed (`.\gradlew.bat testDebugUnitTest` / `./gradlew testDebugUnitTest`) + signed release build verification (`.\gradlew.bat assembleRelease`).
+- **Tests:** **438** JVM unit tests passed (`.\gradlew.bat testDebugUnitTest` / `./gradlew testDebugUnitTest`) + signed release build verification (`.\gradlew.bat assembleRelease`).
 - **Verify Zero-Internet Manifest:**
   ```powershell
   apkanalyzer manifest permissions app\build\outputs\apk\release\app-release.apk

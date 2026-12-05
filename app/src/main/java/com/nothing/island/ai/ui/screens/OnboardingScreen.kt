@@ -48,10 +48,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nothing.island.ai.CutoutDetector
+import com.nothing.island.ai.CutoutType
+import com.nothing.island.ai.ui.components.CutoutTypeSegmentedSelector
 import com.nothing.island.ai.ui.components.IslandCard
 import com.nothing.island.ai.ui.components.ProminentDisclosureDialog
 import com.nothing.island.ai.ui.components.ProminentDisclosureType
 import com.nothing.island.ai.ui.components.SectionHeader
+import com.nothing.island.ai.ui.components.WaterdropDetectedBanner
+import com.nothing.island.ai.ui.components.WaterdropNotchBezelOverlay
 import com.nothing.island.ai.ui.theme.NothingDivider
 import com.nothing.island.ai.ui.theme.NothingElevatedSurface
 import com.nothing.island.ai.ui.theme.NothingMutedText
@@ -85,7 +90,12 @@ fun OnboardingScreen(
     onRequestBatteryOptimization: () -> Unit = {},
     onSkip: () -> Unit,
     onFinish: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cutoutType: CutoutType = CutoutType.PUNCH_HOLE,
+    detectedCutoutType: CutoutType = CutoutType.PUNCH_HOLE,
+    waterdropPromptDismissed: Boolean = false,
+    onSelectCutoutType: (CutoutType) -> Unit = {},
+    onDismissWaterdropPrompt: () -> Unit = {},
 ) {
     // 0 = Step 1 (Welcome Screen), 1 = Step 2 (Permissions)
     var currentStep by remember { mutableIntStateOf(0) }
@@ -127,6 +137,11 @@ fun OnboardingScreen(
         if (step == 0) {
             // STEP 1: CLEAN DARK WELCOME SCREEN WITH ANIMATED PILL PREVIEW
             WelcomeStep(
+                cutoutType = cutoutType,
+                detectedCutoutType = detectedCutoutType,
+                waterdropPromptDismissed = waterdropPromptDismissed,
+                onSelectCutoutType = onSelectCutoutType,
+                onDismissWaterdropPrompt = onDismissWaterdropPrompt,
                 onGetStarted = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     currentStep = 1
@@ -138,6 +153,9 @@ fun OnboardingScreen(
             PermissionsStep(
                 hasOverlayPermission = hasOverlayPermission,
                 hasNotificationListenerPermission = hasNotificationListenerPermission,
+                showWaterdropPrompt = detectedCutoutType == CutoutType.WATERDROP && cutoutType != CutoutType.WATERDROP && !waterdropPromptDismissed,
+                onApplyWaterdropPreset = { onSelectCutoutType(CutoutType.WATERDROP) },
+                onDismissWaterdropPrompt = onDismissWaterdropPrompt,
                 onRequestOverlay = onRequestOverlayPermission,
                 onRequestNotification = {
                     activeDisclosure = ProminentDisclosureType.NOTIFICATION_LISTENER
@@ -155,6 +173,11 @@ fun OnboardingScreen(
  */
 @Composable
 private fun WelcomeStep(
+    cutoutType: CutoutType,
+    detectedCutoutType: CutoutType,
+    waterdropPromptDismissed: Boolean,
+    onSelectCutoutType: (CutoutType) -> Unit,
+    onDismissWaterdropPrompt: () -> Unit,
     onGetStarted: () -> Unit,
     onSkip: () -> Unit
 ) {
@@ -216,30 +239,43 @@ private fun WelcomeStep(
             verticalArrangement = Arrangement.Center
         ) {
             // Simulated Camera Cutout with expanding interactive pill
+            val isWaterdrop = cutoutType == CutoutType.WATERDROP
+            val stagePillShape = CutoutDetector.capsuleShape(
+                cutoutType = cutoutType,
+                bottomCornerRadiusDp = if (isWaterdrop) 20f else 18f,
+                isExpanded = false,
+            )
             Box(
                 modifier = Modifier
                     .size(width = 240.dp, height = 110.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .background(Color(0xFF0F0F0F))
                     .border(1.dp, NothingDivider, RoundedCornerShape(24.dp)),
-                contentAlignment = Alignment.Center
+                contentAlignment = if (isWaterdrop) Alignment.TopCenter else Alignment.Center
             ) {
-                // Punch-hole camera dot
-                Box(
-                    modifier = Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF050505))
-                        .border(1.dp, Color(0x33FFFFFF), CircleShape)
-                )
+                if (isWaterdrop) {
+                    WaterdropNotchBezelOverlay(modifier = Modifier.align(Alignment.TopCenter))
+                } else {
+                    // Punch-hole camera dot
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF050505))
+                            .border(1.dp, Color(0x33FFFFFF), CircleShape)
+                    )
+                }
 
                 // Animated Fluid Pill
                 Box(
                     modifier = Modifier
-                        .size(width = animatedWidth.dp, height = 36.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .size(
+                            width = if (isWaterdrop) maxOf(animatedWidth, 156f).dp else animatedWidth.dp,
+                            height = if (isWaterdrop) 40.dp else 36.dp,
+                        )
+                        .clip(stagePillShape)
                         .background(Color(0xFF000000))
-                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(18.dp))
+                        .border(1.dp, Color(0x33FFFFFF), stagePillShape)
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -321,13 +357,26 @@ private fun WelcomeStep(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Value Props
+            // Value Props + Display Cutout Type Calibration Selector
             Column(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
             ) {
+                CutoutTypeSegmentedSelector(
+                    selected = cutoutType,
+                    onSelect = onSelectCutoutType,
+                )
+                WaterdropDetectedBanner(
+                    visible = detectedCutoutType == CutoutType.WATERDROP &&
+                        cutoutType != CutoutType.WATERDROP &&
+                        !waterdropPromptDismissed,
+                    onApply = { onSelectCutoutType(CutoutType.WATERDROP) },
+                    onDismiss = onDismissWaterdropPrompt,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
                 FeatureChip("100% Offline • Zero Analytics")
-                FeatureChip("Apple-Grade Spring Physics")
+                FeatureChip("Punch-Hole & Waterdrop Notch Ready")
                 FeatureChip("Custom Themes & Pixel Mascots")
             }
         }
@@ -373,6 +422,9 @@ private fun WelcomeStep(
 private fun PermissionsStep(
     hasOverlayPermission: Boolean,
     hasNotificationListenerPermission: Boolean,
+    showWaterdropPrompt: Boolean,
+    onApplyWaterdropPreset: () -> Unit,
+    onDismissWaterdropPrompt: () -> Unit,
     onRequestOverlay: () -> Unit,
     onRequestNotification: () -> Unit,
     onFinish: () -> Unit,
@@ -446,6 +498,13 @@ private fun PermissionsStep(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
+
+            WaterdropDetectedBanner(
+                visible = showWaterdropPrompt,
+                onApply = onApplyWaterdropPreset,
+                onDismiss = onDismissWaterdropPrompt,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
 
             Text(
                 text = "Two essential permissions for your dynamic island:",

@@ -38,8 +38,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import com.nothing.island.ai.CutoutDetector
+import com.nothing.island.ai.CutoutGeometry
+import com.nothing.island.ai.CutoutType
 import com.nothing.island.ai.data.IslandPreferencesRepository
+import com.nothing.island.ai.ui.components.CutoutTypeSegmentedSelector
 import com.nothing.island.ai.ui.components.IslandPreview
+import com.nothing.island.ai.ui.components.WaterdropDetectedBanner
 import com.nothing.island.ai.ui.components.NothingCard
 import com.nothing.island.ai.ui.components.NothingCardVariant
 import com.nothing.island.ai.ui.components.NothingSectionHeader
@@ -55,7 +60,8 @@ import com.nothing.island.ai.ui.theme.NothingTokens
 @Composable
 fun GeometryStudioScreen(
     onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    geometry: CutoutGeometry? = null,
 ) {
     val context = LocalContext.current
     val repository = remember { IslandPreferencesRepository.getInstance(context) }
@@ -106,6 +112,35 @@ fun GeometryStudioScreen(
                 )
             }
         }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        CutoutTypeSegmentedSelector(
+            selected = prefs.cutoutType,
+            onSelect = { selectedType ->
+                coroutineScope.launch {
+                    repository.applyCutoutPreset(selectedType)
+                }
+            },
+        )
+
+        val showWaterdropBanner = geometry?.detectedCutoutType == CutoutType.WATERDROP &&
+            prefs.cutoutType != CutoutType.WATERDROP &&
+            !prefs.waterdropPromptDismissed
+        WaterdropDetectedBanner(
+            visible = showWaterdropBanner,
+            onApply = {
+                coroutineScope.launch {
+                    repository.applyCutoutPreset(CutoutType.WATERDROP)
+                }
+            },
+            onDismiss = {
+                coroutineScope.launch {
+                    repository.dismissWaterdropPrompt()
+                }
+            },
+            modifier = Modifier.padding(top = 10.dp),
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -161,6 +196,7 @@ fun GeometryStudioScreen(
             expandedOffsetYDp = prefs.expandedOffsetY,
             expandedNotchWidthDp = prefs.expandedNotchWidth,
             expandedNotchDepthDp = prefs.expandedNotchDepth,
+            cutoutType = prefs.cutoutType,
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -216,6 +252,29 @@ fun GeometryStudioScreen(
                         label = "Compact Top Margin (Y)",
                         formattedValue = "${prefs.topMarginDp.toInt()} DP"
                     )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(NothingTokens.NothingSurfaceMedium)
+                            .border(1.dp, Color(0xFFD71921).copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                            .clickable {
+                                coroutineScope.launch {
+                                    repository.applyCutoutPreset(prefs.cutoutType)
+                                }
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "APPLY ${prefs.cutoutType.displayLabel.uppercase()} PRESET",
+                            color = Color(0xFFD71921),
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         } else {
@@ -229,7 +288,7 @@ fun GeometryStudioScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Camera Cutout Notch",
+                                text = "Expanded Card U-Notch",
                                 color = NothingTokens.NothingTextPrimary,
                                 fontSize = 13.sp,
                                 fontFamily = FontFamily.Monospace,

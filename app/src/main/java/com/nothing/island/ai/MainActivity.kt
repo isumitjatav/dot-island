@@ -30,16 +30,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
 import com.nothing.island.ai.battery.ChargingAnimationStyle
 import com.nothing.island.ai.data.IslandPreferencesRepository
@@ -81,6 +84,7 @@ class MainActivity : ComponentActivity() {
     private val hasNotificationPermissionState = mutableStateOf(false)
     private val hasAccessibilityPermissionState = mutableStateOf(false)
     private val isIgnoringBatteryOptimizationsState = mutableStateOf(false)
+    private val cutoutGeometryState = mutableStateOf<CutoutGeometry?>(null)
 
     private val requestRuntimePermissions = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -140,10 +144,17 @@ class MainActivity : ComponentActivity() {
             requestRuntimePermissions.launch(missingPermissions.toTypedArray())
         }
 
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, insets ->
+            cutoutGeometryState.value = CutoutDetector.detectCutoutFromView(view)
+            insets
+        }
+        ViewCompat.requestApplyInsets(window.decorView)
+
         setContent {
             val context = LocalContext.current
             val preferencesRepo = remember { IslandPreferencesRepository.getInstance(context) }
             val preferences by preferencesRepo.livePreferences.collectAsState()
+            val coroutineScope = rememberCoroutineScope()
             val signatureTheme = remember(preferences.presetName) {
                 IslandSignatureTheme.resolve(preferences.presetName)
             }
@@ -155,9 +166,13 @@ class MainActivity : ComponentActivity() {
                         color = NothingTokens.NothingBlack
                     ) {
                         val currentDestination = remember { pendingDestinationState }
-                        val geometry = remember { CutoutDetector.detectCutout(context) }
+                        val geometry = cutoutGeometryState.value ?: remember { CutoutDetector.detectCutout(context) }
                         val onboardingCompleted by preferencesRepo.onboardingCompleted.collectAsState()
                         val reopenOnboarding = remember { mutableStateOf(false) }
+
+                        LaunchedEffect(geometry.detectedCutoutType) {
+                            preferencesRepo.autoApplyDetectedCutoutIfUnset(geometry.detectedCutoutType)
+                        }
 
                         if (onboardingCompleted == null) {
                             Box(
@@ -174,6 +189,19 @@ class MainActivity : ComponentActivity() {
                                 hasNotificationListenerPermission = hasNotificationPermissionState.value,
                                 hasAccessibilityPermission = hasAccessibilityPermissionState.value,
                                 isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizationsState.value,
+                                cutoutType = preferences.cutoutType,
+                                detectedCutoutType = geometry.detectedCutoutType,
+                                waterdropPromptDismissed = preferences.waterdropPromptDismissed,
+                                onSelectCutoutType = { selectedType ->
+                                    coroutineScope.launch {
+                                        preferencesRepo.applyCutoutPreset(selectedType)
+                                    }
+                                },
+                                onDismissWaterdropPrompt = {
+                                    coroutineScope.launch {
+                                        preferencesRepo.dismissWaterdropPrompt()
+                                    }
+                                },
                                 onRequestOverlayPermission = {
                                     startActivity(OverlayPermissionManager.createOverlayPermissionIntent(this@MainActivity))
                                 },
@@ -336,6 +364,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     is IslandDestination.GeometryStudio -> {
                                         GeometryStudioScreen(
+                                            geometry = geometry,
                                             onNavigateBack = {
                                                 currentDestination.value = IslandDestination.Home
                                             }

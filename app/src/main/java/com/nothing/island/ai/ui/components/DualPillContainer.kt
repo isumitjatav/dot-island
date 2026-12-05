@@ -42,7 +42,13 @@ fun DualPillContainer(
     onRightTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val cutoutType = LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val pillHeight = if (isWaterdrop) 40.dp else 36.dp
+    val shape = resolvedCompactCapsuleShape(
+        bottomCornerRadiusDp = if (isWaterdrop) 20f else 18f,
+        cutoutType = cutoutType,
+    )
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.Center,
@@ -52,7 +58,7 @@ fun DualPillContainer(
         Box(
             modifier = Modifier
                 .width(86.dp)
-                .height(36.dp)
+                .height(pillHeight)
                 .clip(shape)
                 .background(NothingPrimaryBackground)
                 .border(1.dp, NothingTokens.NothingBorderSubtle, shape)
@@ -74,13 +80,13 @@ fun DualPillContainer(
         }
 
         // Center camera clearance
-        Box(modifier = Modifier.size(36.dp))
+        Box(modifier = Modifier.size(if (isWaterdrop) 48.dp else 36.dp))
 
         // Right satellite
         Box(
             modifier = Modifier
                 .width(86.dp)
-                .height(36.dp)
+                .height(pillHeight)
                 .clip(shape)
                 .background(NothingPrimaryBackground)
                 .border(1.dp, NothingTokens.NothingBorderSubtle, shape)

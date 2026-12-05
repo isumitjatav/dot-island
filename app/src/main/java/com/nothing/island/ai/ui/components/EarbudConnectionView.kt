@@ -124,7 +124,12 @@ fun EarbudConnectionView(
     val detailLine = formatEarbudBatteryDetailText(event)
     val safeName = normalizeEarbudDisplayName(event.deviceName)
     val nothingRed = Color(0xFFD71921)
-    val pillShape = RoundedCornerShape(19.dp)
+    val cutoutType = com.nothing.island.ai.ui.components.LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val pillShape = com.nothing.island.ai.ui.components.resolvedCompactCapsuleShape(
+        bottomCornerRadiusDp = if (isWaterdrop) 20f else 19f,
+        cutoutType = cutoutType,
+    )
 
     val a11yDescription = buildString {
         append("$safeName connected")
@@ -141,7 +146,7 @@ fun EarbudConnectionView(
     Box(
         modifier = modifier
             .widthIn(min = 188.dp, max = 236.dp)
-            .height(38.dp)
+            .height(if (isWaterdrop) 40.dp else 38.dp)
             .clip(pillShape)
             .background(Color.Black)
             .border(1.dp, nothingRed, pillShape)
@@ -220,11 +225,16 @@ fun EarbudDisconnectedView(
     modifier: Modifier = Modifier,
 ) {
     val safeName = normalizeEarbudDisplayName(event.deviceName)
-    val pillShape = RoundedCornerShape(19.dp)
+    val cutoutType = com.nothing.island.ai.ui.components.LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val pillShape = com.nothing.island.ai.ui.components.resolvedCompactCapsuleShape(
+        bottomCornerRadiusDp = if (isWaterdrop) 20f else 19f,
+        cutoutType = cutoutType,
+    )
     Box(
         modifier = modifier
             .widthIn(min = 188.dp, max = 236.dp)
-            .height(38.dp)
+            .height(if (isWaterdrop) 40.dp else 38.dp)
             .clip(pillShape)
             .background(Color.Black)
             .border(1.dp, NothingDivider, pillShape)

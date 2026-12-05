@@ -4,9 +4,11 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -94,6 +96,7 @@ fun IslandPreview(
     expandedOffsetYDp: Float = 0f,
     expandedNotchWidthDp: Float = 38f,
     expandedNotchDepthDp: Float = 28f,
+    cutoutType: com.nothing.island.ai.CutoutType = com.nothing.island.ai.CutoutType.PUNCH_HOLE,
     onModeChanged: ((IslandPreviewMode) -> Unit)? = null,
     // Backward compatibility parameters for legacy callers
     isExpanded: Boolean = false,
@@ -208,7 +211,8 @@ fun IslandPreview(
             Spacer(modifier = Modifier.height(12.dp))
 
             // Simulated Phone Bezel Screen Area (Recessed AMOLED Well)
-            val containerHeight = if (currentMode.isExpanded) 205.dp else 115.dp
+            val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+            val containerHeight = if (currentMode.isExpanded) 215.dp else 115.dp
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -219,40 +223,28 @@ fun IslandPreview(
                     .animateContentSize(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)),
                 contentAlignment = Alignment.TopCenter
             ) {
-                // Physical Punch-Hole Camera Representation (Centered at x=0, y=9dp)
-                Box(
-                    modifier = Modifier
-                        .offset(x = 0.dp, y = (topOffsetDp + 5).dp)
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF030303))
-                        .border(1.dp, Color(0xFF181818), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF1F2937))
-                    )
-                }
-
                 // Dynamic Overlay Preview Content
-                val previewYOffsetDp = if (currentMode.isExpanded) {
-                    (topOffsetDp + expandedOffsetYDp).coerceAtLeast(0f)
+                val targetYOffsetDp = if (currentMode.isExpanded) {
+                    (topOffsetDp + expandedOffsetYDp).coerceAtLeast(0f).dp
                 } else {
-                    topOffsetDp
+                    topOffsetDp.coerceAtLeast(0f).dp
                 }
+                val animatedPreviewYOffset by animateDpAsState(
+                    targetValue = targetYOffsetDp,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
+                    label = "previewYOffset"
+                )
                 androidx.compose.runtime.CompositionLocalProvider(
                     LocalExpandedNotchConfig provides ExpandedNotchConfig(
                         notchWidthDp = expandedNotchWidthDp,
                         notchDepthDp = expandedNotchDepthDp,
                         expandedOffsetXDp = expandedOffsetXDp,
-                    )
+                    ),
+                    LocalIslandCutoutType provides cutoutType,
                 ) {
                 Box(
                     modifier = Modifier
-                        .offset(x = if (currentMode.isExpanded) 0.dp else horizontalOffsetDp.dp, y = previewYOffsetDp.dp)
+                        .offset(x = if (currentMode.isExpanded) 0.dp else horizontalOffsetDp.dp, y = animatedPreviewYOffset)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
@@ -318,6 +310,30 @@ fun IslandPreview(
                     }
                 }
                 }
+
+                // Hardware Cutout Overlay (drawn above capsule so user can align chin & shoulder clearance)
+                if (isWaterdrop) {
+                    WaterdropNotchBezelOverlay(
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 0.dp, y = (topOffsetDp + 5).dp)
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF030303))
+                            .border(1.dp, Color(0xFF282828), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1F2937))
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -340,13 +356,16 @@ fun IslandPreview(
 
 @Composable
 private fun PreviewIdlePill(widthDp: Float, heightDp: Float, radiusDp: Float, bg: Color, accent: Color) {
+    val animW by animateDpAsState(widthDp.dp, spring(dampingRatio = 0.72f, stiffness = 380f), label = "idleW")
+    val animH by animateDpAsState(heightDp.dp, spring(dampingRatio = 0.72f, stiffness = 380f), label = "idleH")
+    val pillShape = resolvedCompactCapsuleShape(bottomCornerRadiusDp = radiusDp)
     Box(
         modifier = Modifier
-            .width(widthDp.dp)
-            .height(heightDp.dp)
-            .clip(RoundedCornerShape(radiusDp.dp))
+            .width(animW)
+            .height(animH)
+            .clip(pillShape)
             .background(bg)
-            .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(radiusDp.dp)),
+            .border(1.dp, accent.copy(alpha = 0.55f), pillShape),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -381,13 +400,16 @@ private fun PreviewNotifCompact(
         theme.isInverted -> Color(0xFFCCCCCC)
         else -> accent.copy(alpha = 0.6f)
     }
+    val cutoutType = LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val pillShape = resolvedCompactCapsuleShape(bottomCornerRadiusDp = if (isWaterdrop) 20f else 18f, cutoutType = cutoutType)
     Box(
         modifier = Modifier
-            .width(184.dp)
-            .height(36.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .width(if (isWaterdrop) 200.dp else 184.dp)
+            .height(if (isWaterdrop) 40.dp else 36.dp)
+            .clip(pillShape)
             .background(bg)
-            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
+            .border(1.dp, borderColor, pillShape)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -444,7 +466,9 @@ private fun PreviewNotifExpanded(
     isCameraCutoutEnabled: Boolean = false,
     theme: com.nothing.island.ai.ui.theme.IslandSignatureTheme = com.nothing.island.ai.ui.theme.IslandSignatureTheme.NOTHING_CLASSIC
 ) {
-    val shape = if (isCameraCutoutEnabled) currentNotchedCardShape(cornerRadiusDp = 22f) else RoundedCornerShape(22.dp)
+    val cutoutType = LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val shape = resolvedExpandedCardShape(isCameraCutoutEnabled = isCameraCutoutEnabled, punchHoleCornerRadiusDp = 22f, cutoutType = cutoutType)
     val cardBorder = when {
         theme.isGlassmorphic -> Color(0x38FFFFFF)
         theme.isInverted -> Color(0xFFCCCCCC)
@@ -453,11 +477,16 @@ private fun PreviewNotifExpanded(
     Box(
         modifier = Modifier
             .width(300.dp)
-            .height(160.dp)
+            .height(if (isWaterdrop) 180.dp else 160.dp)
             .clip(shape)
             .background(bg)
             .border(1.dp, cardBorder, shape)
-            .padding(12.dp)
+            .padding(
+                start = 12.dp,
+                end = 12.dp,
+                top = if (isWaterdrop) 36.dp else 12.dp,
+                bottom = 12.dp,
+            )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Header Row
@@ -599,19 +628,24 @@ private fun PreviewMusicCompact(
         else -> NothingTokens.NothingBorderSubtle
     }
 
+    val cutoutType = LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val pillShape = resolvedCompactCapsuleShape(bottomCornerRadiusDp = if (isWaterdrop) 20f else 18f, cutoutType = cutoutType)
+
     Box(
         modifier = Modifier
-            .width(190.dp)
-            .height(36.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .width(if (isWaterdrop) 204.dp else 190.dp)
+            .height(if (isWaterdrop) 40.dp else 36.dp)
+            .clip(pillShape)
             .background(bg)
-            .border(1.dp, compactBorderColor, RoundedCornerShape(18.dp)),
+            .border(1.dp, compactBorderColor, pillShape),
         contentAlignment = Alignment.Center
     ) {
         com.nothing.island.ai.ui.theme.CompactMusicProgressBorder(
             progressFraction = 0.42f,
             accentColor = theme.compactProgressColor,
-            cornerRadiusDp = 18.dp,
+            cornerRadiusDp = if (isWaterdrop) 20.dp else 18.dp,
+            topCornerRadiusDp = if (isWaterdrop) 4.dp else 18.dp,
             modifier = Modifier.matchParentSize()
         )
         Row(
@@ -662,7 +696,9 @@ private fun PreviewMusicExpanded(
     isCameraCutoutEnabled: Boolean = false,
     theme: com.nothing.island.ai.ui.theme.IslandSignatureTheme = com.nothing.island.ai.ui.theme.IslandSignatureTheme.NOTHING_CLASSIC
 ) {
-    val shape = if (isCameraCutoutEnabled) currentNotchedCardShape(cornerRadiusDp = 22f) else RoundedCornerShape(22.dp)
+    val cutoutType = LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val shape = resolvedExpandedCardShape(isCameraCutoutEnabled = isCameraCutoutEnabled, punchHoleCornerRadiusDp = 22f, cutoutType = cutoutType)
     val cardBorder = when {
         theme.isGlassmorphic -> Color(0x38FFFFFF)
         theme.isInverted -> Color(0xFFCCCCCC)
@@ -672,11 +708,16 @@ private fun PreviewMusicExpanded(
     Box(
         modifier = Modifier
             .width(300.dp)
-            .height(160.dp)
+            .height(if (isWaterdrop) 180.dp else 160.dp)
             .clip(shape)
             .background(bg)
             .border(1.dp, cardBorder, shape)
-            .padding(12.dp)
+            .padding(
+                start = 12.dp,
+                end = 12.dp,
+                top = if (isWaterdrop) 36.dp else 12.dp,
+                bottom = 12.dp,
+            )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Top Row: Vinyl + Info + Waveform
@@ -793,13 +834,16 @@ private fun PreviewMusicExpanded(
 
 @Composable
 private fun PreviewChargingPill(bg: Color, accent: Color) {
+    val cutoutType = LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val pillShape = resolvedCompactCapsuleShape(bottomCornerRadiusDp = if (isWaterdrop) 20f else 18f, cutoutType = cutoutType)
     Box(
         modifier = Modifier
-            .width(180.dp)
-            .height(36.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .width(if (isWaterdrop) 196.dp else 180.dp)
+            .height(if (isWaterdrop) 40.dp else 36.dp)
+            .clip(pillShape)
             .background(bg)
-            .border(1.dp, accent, RoundedCornerShape(18.dp))
+            .border(1.dp, accent, pillShape)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -835,13 +879,16 @@ private fun PreviewChargingPill(bg: Color, accent: Color) {
 
 @Composable
 private fun PreviewBluetoothCompact(bg: Color, accent: Color) {
+    val cutoutType = LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val pillShape = resolvedCompactCapsuleShape(bottomCornerRadiusDp = if (isWaterdrop) 20f else 18f, cutoutType = cutoutType)
     Box(
         modifier = Modifier
-            .width(160.dp)
-            .height(36.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .width(if (isWaterdrop) 180.dp else 160.dp)
+            .height(if (isWaterdrop) 40.dp else 36.dp)
+            .clip(pillShape)
             .background(bg)
-            .border(1.dp, NothingTokens.NothingBorderSubtle, RoundedCornerShape(18.dp))
+            .border(1.dp, NothingTokens.NothingBorderSubtle, pillShape)
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -864,14 +911,22 @@ private fun PreviewBluetoothCompact(bg: Color, accent: Color) {
 
 @Composable
 private fun PreviewBluetoothExpanded(bg: Color, accent: Color) {
+    val cutoutType = LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val shape = resolvedExpandedCardShape(isCameraCutoutEnabled = false, punchHoleCornerRadiusDp = 20f, cutoutType = cutoutType)
     Box(
         modifier = Modifier
             .width(260.dp)
-            .height(64.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .height(if (isWaterdrop) 86.dp else 64.dp)
+            .clip(shape)
             .background(bg)
-            .border(1.dp, NothingTokens.NothingBorderProminent, RoundedCornerShape(20.dp))
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .border(1.dp, NothingTokens.NothingBorderProminent, shape)
+            .padding(
+                start = 14.dp,
+                end = 14.dp,
+                top = if (isWaterdrop) 28.dp else 8.dp,
+                bottom = 8.dp,
+            ),
         contentAlignment = Alignment.Center
     ) {
         Row(

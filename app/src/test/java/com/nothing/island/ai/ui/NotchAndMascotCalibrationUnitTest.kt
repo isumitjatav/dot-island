@@ -1,8 +1,15 @@
 package com.nothing.island.ai.ui
 
+import com.nothing.island.ai.CutoutType
 import com.nothing.island.ai.data.IslandPreferences
 import com.nothing.island.ai.shouldShowIdleMascot
+import com.nothing.island.ai.ui.components.ChibiState
+import com.nothing.island.ai.ui.components.ChibiVariant
+import com.nothing.island.ai.ui.components.MascotSprites
+import com.nothing.island.ai.ui.components.computeCompactStageWindowSpec
+import com.nothing.island.ai.ui.components.computeIdlePatrolPose
 import com.nothing.island.ai.ui.components.computeNotchCenterXPx
+import com.nothing.island.ai.ui.components.resolveChibiVariant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -113,5 +120,61 @@ class NotchAndMascotCalibrationUnitTest {
                 mascotEnabled = true,
             )
         )
+    }
+
+    @Test
+    fun mascotRoster_onlyContainsMatrixDotCatPlus11ChibiAnime_andClearsBothCutouts() {
+        assertEquals(12, MascotSprites.ALL.size)
+        assertEquals(12, ChibiVariant.values().size)
+        assertEquals(ChibiVariant.MATRIX_DOT_CAT, MascotSprites.ALL.first().variant)
+
+        val expectedNames = setOf(
+            "MATRIX_DOT_CAT",
+            "KITSUNE_SHRINE",
+            "NEKO_CAFE",
+            "CYBER_NETRUNNER",
+            "MECHA_PILOT",
+            "MAGICAL_STAR_GIRL",
+            "SAMURAI_RONIN",
+            "SHINOBI_SHADOW",
+            "ALCHEMIST_WITCH",
+            "ONI_HORNED",
+            "SPACE_ASTRONAUT",
+            "LOFI_STUDY",
+        )
+        assertEquals(expectedNames, MascotSprites.ALL.map { it.name }.toSet())
+
+        // Removed legacy mascots fall back safely
+        listOf("GLYPH_ORB", "TAPE_BUDDY", "GHOST", "ROBOT", "FOX", "OWL", "SLIME", "ALIEN", "BEE").forEach { oldName ->
+            assertEquals(ChibiVariant.MATRIX_DOT_CAT, resolveChibiVariant(oldName))
+        }
+
+        // Valid stage bounds for every mascot under both Punch-Hole and Waterdrop cutouts
+        MascotSprites.ALL.forEach { sprite ->
+            assertEquals(sprite.variant, resolveChibiVariant(sprite.name))
+            listOf(CutoutType.PUNCH_HOLE, CutoutType.WATERDROP).forEach { cutout ->
+                val spec = computeCompactStageWindowSpec(
+                    compactWidthDp = if (cutout == CutoutType.WATERDROP) 156f else 124f,
+                    compactHeightDp = if (cutout == CutoutType.WATERDROP) 40f else 36f,
+                    mascotEnabled = true,
+                    isDualPill = false,
+                    isEarbudActive = false,
+                    isSystemAlertActive = false,
+                    isCallActive = false,
+                    hasActiveNotification = false,
+                    isMusicPlaying = true,
+                    isChargingActive = false,
+                    cutoutType = cutout,
+                )
+                assertTrue("Stage width should stay >= 200dp", spec.widthDp >= 200f)
+                assertTrue("Stage height should stay >= 40dp", spec.heightDp >= 40f)
+                val (_, x, y) = computeIdlePatrolPose(
+                    cycleElapsedMs = 6_600L,
+                    cutoutType = cutout,
+                )
+                assertTrue("Mascot X bounds should stay finite ($x)", x.isFinite())
+                assertTrue("Mascot Y should never clip above top edge ($y)", y >= 0f)
+            }
+        }
     }
 }

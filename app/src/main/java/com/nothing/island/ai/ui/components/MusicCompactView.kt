@@ -61,7 +61,13 @@ fun MusicCompactView(
     modifier: Modifier = Modifier
 ) {
     val theme = com.nothing.island.ai.ui.theme.LocalIslandTheme.current
-    val pillShape = RoundedCornerShape(18.dp)
+    val cutoutType = com.nothing.island.ai.ui.components.LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val pillHeight = if (isWaterdrop) 40.dp else 36.dp
+    val pillShape = com.nothing.island.ai.ui.components.resolvedCompactCapsuleShape(
+        bottomCornerRadiusDp = if (isWaterdrop) 20f else 18f,
+        cutoutType = cutoutType,
+    )
     val accentColor = theme.accentColor
 
     var totalDrag by remember { mutableFloatStateOf(0f) }
@@ -114,8 +120,8 @@ fun MusicCompactView(
     Box(
         modifier = modifier
             .widthIn(min = 196.dp, max = 236.dp)
-            .width(224.dp)
-            .height(36.dp)
+            .width(if (isWaterdrop) 232.dp else 224.dp)
+            .height(pillHeight)
             .clip(pillShape)
             .background(theme.pillBackgroundColor)
             .border(1.dp, pillBorderColor, pillShape)
@@ -150,7 +156,8 @@ fun MusicCompactView(
             com.nothing.island.ai.ui.theme.CompactMusicProgressBorder(
                 progressFraction = liveProgress,
                 accentColor = theme.compactProgressColor,
-                cornerRadiusDp = 18.dp,
+                cornerRadiusDp = if (isWaterdrop) 20.dp else 18.dp,
+                topCornerRadiusDp = if (isWaterdrop) 4.dp else 18.dp,
                 modifier = Modifier.matchParentSize()
             )
         }
@@ -192,8 +199,8 @@ fun MusicCompactView(
                 }
             }
 
-            // 2. Center Zone: Camera punch-hole dead-zone clearance
-            Spacer(modifier = Modifier.width(48.dp))
+            // 2. Center Zone: Camera cutout dead-zone clearance (wider in Waterdrop mode for sloped shoulders)
+            Spacer(modifier = Modifier.width(if (isWaterdrop) 54.dp else 48.dp))
 
             // 3. Right Wing: Equalizer + legible track title
             Box(

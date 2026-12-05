@@ -970,12 +970,11 @@ class IslandOverlayController private constructor(private val appContext: Contex
                     y = topMarginPx
                     screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
 
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                        fitInsetsTypes = 0
-                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        @Suppress("DEPRECATION")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        fitInsetsTypes = 0
                     }
                 }
 
@@ -1390,12 +1389,11 @@ class IslandOverlayController private constructor(private val appContext: Contex
                     y = topMarginPx
                     screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
 
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                        fitInsetsTypes = 0
-                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        @Suppress("DEPRECATION")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        fitInsetsTypes = 0
                     }
                 }
 
@@ -2140,6 +2138,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
             hasActiveNotification = hasActiveNotification,
             isMusicPlaying = isMediaPlaying,
             isChargingActive = isChargingCompactVisible,
+            cutoutType = prefs.cutoutType,
         )
 
         val widthDp = if (mode == IslandMode.EXPANDED) {
@@ -2160,9 +2159,10 @@ class IslandOverlayController private constructor(private val appContext: Contex
             state.activeEvent !is IslandEvent.CallEnded &&
             state.activeEvent !is IslandEvent.MissedCall
         ) 52f else 0f
+        val needsCallCutoutClearance = prefs.isCameraCutoutEnabled || prefs.cutoutType == CutoutType.WATERDROP
         val callExpandedHeightDp = when (state.activeEvent) {
-            is IslandEvent.MissedCall -> if (prefs.isCameraCutoutEnabled) 136f else 98f
-            else -> (if (prefs.isCameraCutoutEnabled) 120f else 78f) +
+            is IslandEvent.MissedCall -> if (needsCallCutoutClearance) 136f else 98f
+            else -> (if (needsCallCutoutClearance) 120f else 78f) +
                 (if (prefs.mascotEnabled && state.activeEvent !is IslandEvent.CallEnded) 14f else 0f) +
                 waitingBoostDp
         }
@@ -2235,6 +2235,12 @@ class IslandOverlayController private constructor(private val appContext: Contex
         }
         if (params.x != targetXPx) {
             params.x = targetXPx
+            changed = true
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            params.layoutInDisplayCutoutMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        ) {
+            params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             changed = true
         }
         if (params.y != targetYPx) {

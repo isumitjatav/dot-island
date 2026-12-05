@@ -49,9 +49,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nothing.island.ai.CutoutGeometry
+import com.nothing.island.ai.CutoutType
 import com.nothing.island.ai.OverlayPermissionManager
 import com.nothing.island.ai.data.IslandPreferencesRepository
 import com.nothing.island.ai.notifications.IslandNotificationListenerService
+import com.nothing.island.ai.ui.components.CutoutTypeSegmentedSelector
 import com.nothing.island.ai.ui.components.DefaultDialerRoleRow
 import com.nothing.island.ai.ui.components.IslandCard
 import com.nothing.island.ai.ui.components.ShizukuAutoSilenceCard
@@ -59,6 +61,7 @@ import com.nothing.island.ai.ui.components.NothingSwitch
 import com.nothing.island.ai.ui.components.ProminentDisclosureDialog
 import com.nothing.island.ai.ui.components.ProminentDisclosureType
 import com.nothing.island.ai.ui.components.SectionHeader
+import com.nothing.island.ai.ui.components.WaterdropDetectedBanner
 import com.nothing.island.ai.ui.theme.NothingDivider
 import com.nothing.island.ai.ui.theme.NothingElevatedSurface
 import com.nothing.island.ai.ui.theme.NothingMutedText
@@ -329,6 +332,50 @@ fun SettingsScreen(
 
         IslandCard {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Display Cutout Geometry",
+                    color = NothingPrimaryText,
+                    fontSize = 13.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+                CutoutTypeSegmentedSelector(
+                    selected = prefs.cutoutType,
+                    onSelect = { selectedType ->
+                        coroutineScope.launch {
+                            preferencesRepository.applyCutoutPreset(selectedType)
+                        }
+                    },
+                )
+                WaterdropDetectedBanner(
+                    visible = geometry?.detectedCutoutType == CutoutType.WATERDROP &&
+                        prefs.cutoutType != CutoutType.WATERDROP &&
+                        !prefs.waterdropPromptDismissed,
+                    onApply = {
+                        coroutineScope.launch {
+                            preferencesRepository.applyCutoutPreset(CutoutType.WATERDROP)
+                        }
+                    },
+                    onDismiss = {
+                        coroutineScope.launch {
+                            preferencesRepository.dismissWaterdropPrompt()
+                        }
+                    },
+                )
+
+                // Expanded Card U-Notch Cutout
+                SettingToggleRow(
+                    title = "Expanded Card U-Notch",
+                    subtitle = "Carves a top bezel U-notch cutout on expanded cards so content clears your front camera.",
+                    checked = prefs.isCameraCutoutEnabled,
+                    onCheckedChange = { isChecked ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        coroutineScope.launch {
+                            preferencesRepository.updateCameraCutoutEnabled(isChecked)
+                        }
+                    }
+                )
+
                 // Auto-Hide in Games
                 SettingToggleRow(
                     title = "Auto-Hide in Fullscreen Games",

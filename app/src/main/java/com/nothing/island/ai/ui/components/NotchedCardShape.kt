@@ -1,5 +1,6 @@
 package com.nothing.island.ai.ui.components
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.geometry.Size
@@ -9,6 +10,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.nothing.island.ai.CutoutDetector
+import com.nothing.island.ai.CutoutType
 
 data class ExpandedNotchConfig(
     val notchWidthDp: Float = 38f,
@@ -19,6 +22,48 @@ data class ExpandedNotchConfig(
 )
 
 val LocalExpandedNotchConfig = compositionLocalOf<ExpandedNotchConfig?> { null }
+val LocalIslandCutoutType = compositionLocalOf { CutoutType.PUNCH_HOLE }
+
+/**
+ * Resolves the canonical expanded card shape for [cutoutType] and [isCameraCutoutEnabled],
+ * using `topStart = 8.dp, topEnd = 8.dp, bottomStart = 20.dp, bottomEnd = 20.dp` in Waterdrop mode
+ * so cards drop flush from the top bezel without corner slivers.
+ */
+@Composable
+fun resolvedExpandedCardShape(
+    isCameraCutoutEnabled: Boolean,
+    punchHoleCornerRadiusDp: Float = 26f,
+    cutoutType: CutoutType = LocalIslandCutoutType.current,
+): Shape = when {
+    isCameraCutoutEnabled && cutoutType == CutoutType.WATERDROP -> currentNotchedCardShape(
+        topCornerRadiusDp = CutoutDetector.WATERDROP_EXPANDED_TOP_CORNER_RADIUS_DP,
+        bottomCornerRadiusDp = CutoutDetector.WATERDROP_EXPANDED_BOTTOM_CORNER_RADIUS_DP,
+    )
+    isCameraCutoutEnabled -> currentNotchedCardShape(cornerRadiusDp = punchHoleCornerRadiusDp)
+    cutoutType == CutoutType.WATERDROP -> CutoutDetector.capsuleShape(
+        cutoutType = CutoutType.WATERDROP,
+        bottomCornerRadiusDp = CutoutDetector.WATERDROP_EXPANDED_BOTTOM_CORNER_RADIUS_DP,
+        isExpanded = true,
+    )
+    else -> RoundedCornerShape(punchHoleCornerRadiusDp.dp)
+}
+
+/**
+ * Resolves a compact capsule [RoundedCornerShape] respecting [cutoutType].
+ */
+@Composable
+fun resolvedCompactCapsuleShape(
+    bottomCornerRadiusDp: Float = 18f,
+    cutoutType: CutoutType = LocalIslandCutoutType.current,
+): RoundedCornerShape = CutoutDetector.capsuleShape(
+    cutoutType = cutoutType,
+    bottomCornerRadiusDp = if (cutoutType == CutoutType.WATERDROP) {
+        maxOf(bottomCornerRadiusDp, CutoutDetector.WATERDROP_COMPACT_CORNER_RADIUS_DP)
+    } else {
+        bottomCornerRadiusDp
+    },
+    isExpanded = false,
+)
 
 /**
  * Computes the U-notch X center inside an expanded card strictly from the physical camera center
@@ -43,13 +88,27 @@ fun currentNotchedCardShape(
     defaultNotchWidthDp: Float = 38f,
     defaultNotchDepthDp: Float = 28f,
     cornerRadiusDp: Float = 28f,
+    topCornerRadiusDp: Float = cornerRadiusDp,
+    bottomCornerRadiusDp: Float = cornerRadiusDp,
 ): Shape {
     val cfg = LocalExpandedNotchConfig.current
+    val effectiveTopR = if (LocalIslandCutoutType.current == CutoutType.WATERDROP) {
+        minOf(topCornerRadiusDp, CutoutDetector.WATERDROP_EXPANDED_TOP_CORNER_RADIUS_DP)
+    } else {
+        topCornerRadiusDp
+    }
+    val effectiveBotR = if (LocalIslandCutoutType.current == CutoutType.WATERDROP) {
+        CutoutDetector.WATERDROP_EXPANDED_BOTTOM_CORNER_RADIUS_DP
+    } else {
+        bottomCornerRadiusDp
+    }
     return if (cfg != null) {
         notchedCardShape(
             notchWidthDp = cfg.notchWidthDp,
             notchDepthDp = cfg.notchDepthDp,
             cornerRadiusDp = cornerRadiusDp,
+            topCornerRadiusDp = effectiveTopR,
+            bottomCornerRadiusDp = effectiveBotR,
             physicalCameraCenterXPx = cfg.physicalCameraCenterXPx,
             expandedCardLeftXPx = cfg.expandedCardLeftXPx,
             expandedOffsetXDp = cfg.expandedOffsetXDp,
@@ -59,18 +118,22 @@ fun currentNotchedCardShape(
             notchWidthDp = defaultNotchWidthDp,
             notchDepthDp = defaultNotchDepthDp,
             cornerRadiusDp = cornerRadiusDp,
+            topCornerRadiusDp = effectiveTopR,
+            bottomCornerRadiusDp = effectiveBotR,
         )
     }
 }
 
 /**
  * Expanded card shape with an authentic, hardware-aligned U-shaped notch
- * smoothly carved out of the top edge around the camera punch-hole lens.
+ * smoothly carved out of the top edge around the camera lens.
  */
 fun notchedCardShape(
     notchWidthDp: Float = 38f,
     notchDepthDp: Float = 28f,
     cornerRadiusDp: Float = 28f,
+    topCornerRadiusDp: Float = cornerRadiusDp,
+    bottomCornerRadiusDp: Float = cornerRadiusDp,
     physicalCameraCenterXPx: Float? = null,
     expandedCardLeftXPx: Float? = null,
     expandedOffsetXDp: Float = 0f,
@@ -83,8 +146,9 @@ fun notchedCardShape(
         val w = size.width
         val h = size.height
         return with(density) {
-            val r = cornerRadiusDp.dp.toPx().coerceAtMost(minOf(w, h) / 2f)
-            val nw = notchWidthDp.dp.toPx().coerceAtMost((w - 2f * r).coerceAtLeast(8f))
+            val topR = topCornerRadiusDp.dp.toPx().coerceAtMost(minOf(w, h) / 2f)
+            val botR = bottomCornerRadiusDp.dp.toPx().coerceAtMost(minOf(w, h) / 2f)
+            val nw = notchWidthDp.dp.toPx().coerceAtMost((w - 2f * topR).coerceAtLeast(8f))
             val nd = notchDepthDp.dp.toPx().coerceAtMost(h * 0.6f)
             val offsetXPx = expandedOffsetXDp.dp.toPx()
             val cx = if (physicalCameraCenterXPx != null && expandedCardLeftXPx != null) {
@@ -94,11 +158,11 @@ fun notchedCardShape(
                     expandedOffsetXPx = offsetXPx,
                     cardWidthPx = w,
                     notchWidthPx = nw,
-                    cornerRadiusPx = r,
+                    cornerRadiusPx = topR,
                 )
             } else {
-                val minCenter = r + nw / 2f
-                val maxCenter = (w - r - nw / 2f).coerceAtLeast(minCenter)
+                val minCenter = topR + nw / 2f
+                val maxCenter = (w - topR - nw / 2f).coerceAtLeast(minCenter)
                 (w / 2f + offsetXPx).coerceIn(minCenter, maxCenter)
             }
             val notchLeft = cx - nw / 2f
@@ -110,10 +174,10 @@ fun notchedCardShape(
             val bottomR = (bottomSpan / 2f).coerceAtMost(nd - shoulderR)
 
             val path = Path().apply {
-                // Start at top-left after the corner radius
-                moveTo(0f, r)
+                // Start at top-left after the top corner radius
+                moveTo(0f, topR)
                 // Top-left corner arc
-                quadraticTo(0f, 0f, r, 0f)
+                quadraticTo(0f, 0f, topR, 0f)
                 // Top edge up to the notch
                 lineTo(notchLeft, 0f)
 
@@ -128,7 +192,7 @@ fun notchedCardShape(
                     lineTo(notchLeft + shoulderR, nd - bottomR)
                 }
 
-                // Bottom rounded arc hugging the camera punch-hole
+                // Bottom rounded arc hugging the camera lens
                 quadraticTo(
                     notchLeft + shoulderR, nd,
                     cx, nd
@@ -148,14 +212,14 @@ fun notchedCardShape(
                 )
 
                 // Continue top edge to top-right corner
-                lineTo(w - r, 0f)
-                quadraticTo(w, 0f, w, r)
+                lineTo(w - topR, 0f)
+                quadraticTo(w, 0f, w, topR)
                 // Right edge down
-                lineTo(w, h - r)
-                quadraticTo(w, h, w - r, h)
+                lineTo(w, h - botR)
+                quadraticTo(w, h, w - botR, h)
                 // Bottom edge
-                lineTo(r, h)
-                quadraticTo(0f, h, 0f, h - r)
+                lineTo(botR, h)
+                quadraticTo(0f, h, 0f, h - botR)
                 // Left edge up
                 close()
             }

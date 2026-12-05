@@ -18,15 +18,32 @@ class MascotReactionUnitTest {
 
     @Test
     fun testFlagshipSpritesAndLegacyAliasResolution() {
-        assertEquals(MascotSprites.DOTCAT, mascotByName("CAT"))
-        assertEquals(MascotSprites.DOTCAT, mascotByName("DOTCAT"))
-        assertEquals(MascotSprites.DOTCAT, mascotByName("DotCat"))
-        assertEquals(MascotSprites.GLYPH_ORB, mascotByName("GLYPH_ORB"))
-        assertEquals(MascotSprites.TAPE_BUDDY, mascotByName("TAPE_BUDDY"))
-        assertEquals(MascotSprites.DOTCAT, mascotByName("UNKNOWN_SPRITE"))
-        assertTrue(MascotSprites.ALL.indexOf(MascotSprites.DOTCAT) == 0)
-        assertTrue(MascotSprites.ALL.indexOf(MascotSprites.GLYPH_ORB) == 1)
-        assertTrue(MascotSprites.ALL.indexOf(MascotSprites.TAPE_BUDDY) == 2)
+        assertEquals(12, MascotSprites.ALL.size)
+        assertEquals(MascotSprites.MATRIX_DOT_CAT, MascotSprites.ALL[0])
+        assertEquals(MascotSprites.MATRIX_DOT_CAT, MascotSprites.DOTCAT)
+
+        assertEquals(MascotSprites.MATRIX_DOT_CAT, mascotByName("CAT"))
+        assertEquals(MascotSprites.MATRIX_DOT_CAT, mascotByName("DOTCAT"))
+        assertEquals(MascotSprites.MATRIX_DOT_CAT, mascotByName("DotCat"))
+        assertEquals(MascotSprites.MATRIX_DOT_CAT, mascotByName("MATRIX_DOT_CAT"))
+
+        // All 11 new Chibi-Minimalist Anime companions
+        assertEquals(MascotSprites.KITSUNE_SHRINE, mascotByName("KITSUNE_SHRINE"))
+        assertEquals(MascotSprites.NEKO_CAFE, mascotByName("NEKO_CAFE"))
+        assertEquals(MascotSprites.CYBER_NETRUNNER, mascotByName("CYBER_NETRUNNER"))
+        assertEquals(MascotSprites.MECHA_PILOT, mascotByName("MECHA_PILOT"))
+        assertEquals(MascotSprites.MAGICAL_STAR_GIRL, mascotByName("MAGICAL_STAR_GIRL"))
+        assertEquals(MascotSprites.SAMURAI_RONIN, mascotByName("SAMURAI_RONIN"))
+        assertEquals(MascotSprites.SHINOBI_SHADOW, mascotByName("SHINOBI_SHADOW"))
+        assertEquals(MascotSprites.ALCHEMIST_WITCH, mascotByName("ALCHEMIST_WITCH"))
+        assertEquals(MascotSprites.ONI_HORNED, mascotByName("ONI_HORNED"))
+        assertEquals(MascotSprites.SPACE_ASTRONAUT, mascotByName("SPACE_ASTRONAUT"))
+        assertEquals(MascotSprites.LOFI_STUDY, mascotByName("LOFI_STUDY"))
+
+        // Removed / unknown mascots safely fall back to Matrix Dot Cat
+        listOf("GLYPH_ORB", "TAPE_BUDDY", "GHOST", "ROBOT", "FOX", "OWL", "SLIME", "ALIEN", "BEE", "UNKNOWN_SPRITE").forEach { legacy ->
+            assertEquals(MascotSprites.MATRIX_DOT_CAT, mascotByName(legacy))
+        }
     }
 
     @Test

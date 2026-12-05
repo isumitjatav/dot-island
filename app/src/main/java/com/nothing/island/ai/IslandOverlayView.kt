@@ -182,7 +182,8 @@ fun Modifier.islandProgressBorder(
             drawContent()
 
             val strokeWidthPx = borderWidth.toPx()
-            val rPx = size.height / 2f
+            val botRPx = size.height / 2f
+            val topRPx = shape.topStart.toPx(size, this).coerceIn(0f, size.height / 2f)
 
             val roundRectPath = Path().apply {
                 addRoundRect(
@@ -194,7 +195,10 @@ fun Modifier.islandProgressBorder(
                                 size.height - strokeWidthPx
                             )
                         ),
-                        cornerRadius = CornerRadius(rPx, rPx)
+                        topLeft = CornerRadius(topRPx, topRPx),
+                        topRight = CornerRadius(topRPx, topRPx),
+                        bottomLeft = CornerRadius(botRPx, botRPx),
+                        bottomRight = CornerRadius(botRPx, botRPx),
                     )
                 )
             }
@@ -515,7 +519,7 @@ fun IslandOverlayView(
     if (isExpanded) {
         when (state.expandedViewType) {
             ExpandedViewType.CALL -> {
-                val baseCutoutOffset = if (preferences.isCameraCutoutEnabled) 42 else 0
+                val baseCutoutOffset = if (preferences.isCameraCutoutEnabled || preferences.cutoutType == CutoutType.WATERDROP) 42 else 0
                 val mascotRowBoost = if (preferences.mascotEnabled && activeEvent !is IslandEvent.CallEnded && activeEvent !is IslandEvent.MissedCall) 14 else 0
                 val waitingBoost = if (telecomState.hasIncomingWaitingCall && activeEvent !is IslandEvent.CallEnded && activeEvent !is IslandEvent.MissedCall) 52 else 0
                 val desiredCallHeight = when {
@@ -526,7 +530,15 @@ fun IslandOverlayView(
                 }
                 targetWidth = 344.dp
                 targetHeight = desiredCallHeight.dp
-                targetCornerRadius = if ((callControlsExpanded || callNumpadExpanded) && activeEvent !is IslandEvent.MissedCall) 30.dp else if (preferences.isCameraCutoutEnabled) 36.dp else 39.dp
+                targetCornerRadius = if (preferences.cutoutType == CutoutType.WATERDROP) {
+                    CutoutDetector.WATERDROP_EXPANDED_BOTTOM_CORNER_RADIUS_DP.dp
+                } else if ((callControlsExpanded || callNumpadExpanded) && activeEvent !is IslandEvent.MissedCall) {
+                    30.dp
+                } else if (preferences.isCameraCutoutEnabled) {
+                    36.dp
+                } else {
+                    39.dp
+                }
             }
             ExpandedViewType.QUICK_TOOLS -> {
                 targetWidth = preferences.expandedWidthDp.dp
@@ -550,36 +562,40 @@ fun IslandOverlayView(
             }
         }
     } else {
+        val isWaterdrop = preferences.cutoutType == CutoutType.WATERDROP
+        val compactH = if (isWaterdrop) maxOf(preferences.compactHeightDp, 40f) else preferences.compactHeightDp
         when {
             isDualPill -> {
-                targetWidth = 220.dp
-                targetHeight = preferences.compactHeightDp.dp
-                targetCornerRadius = 18.dp
+                targetWidth = if (isWaterdrop) 236.dp else 220.dp
+                targetHeight = compactH.dp
+                targetCornerRadius = (compactH / 2f).dp
             }
             isCallActive -> {
-                targetWidth = 200.dp
-                targetHeight = preferences.compactHeightDp.dp
-                targetCornerRadius = (preferences.compactHeightDp / 2f).dp
+                targetWidth = if (isWaterdrop) 216.dp else 200.dp
+                targetHeight = compactH.dp
+                targetCornerRadius = (compactH / 2f).dp
             }
             isEarbudEvent -> {
+                val h = maxOf(compactH, 38f)
                 targetWidth = 236.dp
-                targetHeight = 38.dp
-                targetCornerRadius = 19.dp
+                targetHeight = h.dp
+                targetCornerRadius = (h / 2f).dp
             }
             isSystemAlertActive -> {
+                val h = maxOf(compactH, 36f)
                 targetWidth = 220.dp
-                targetHeight = 36.dp
-                targetCornerRadius = 18.dp
+                targetHeight = h.dp
+                targetCornerRadius = (h / 2f).dp
             }
             currentTrack.isPlaying && !isBatteryActive && activeNotification == null -> {
-                targetWidth = 224.dp
-                targetHeight = preferences.compactHeightDp.dp
-                targetCornerRadius = (preferences.compactHeightDp / 2f).dp
+                targetWidth = if (isWaterdrop) 232.dp else 224.dp
+                targetHeight = compactH.dp
+                targetCornerRadius = (compactH / 2f).dp
             }
             activeNotification != null || isBatteryActive -> {
-                targetWidth = if (activeNotification?.extractedOtpCode != null) 248.dp else 200.dp
-                targetHeight = preferences.compactHeightDp.dp
-                targetCornerRadius = (preferences.compactHeightDp / 2f).dp
+                targetWidth = if (activeNotification?.extractedOtpCode != null) 248.dp else maxOf(200f, preferences.compactWidthDp).dp
+                targetHeight = compactH.dp
+                targetCornerRadius = (compactH / 2f).dp
             }
             else -> {
                 targetWidth = preferences.compactWidthDp.dp
@@ -698,18 +714,25 @@ fun IslandOverlayView(
     androidx.compose.runtime.CompositionLocalProvider(
         com.nothing.island.ai.ui.theme.LocalIslandTheme provides signatureTheme,
         com.nothing.island.ai.ui.components.LocalExpandedNotchConfig provides expandedNotchConfig,
+        com.nothing.island.ai.ui.components.LocalIslandCutoutType provides preferences.cutoutType,
     ) {
-        val outerCapsuleShape = if (isExpanded && preferences.isCameraCutoutEnabled && state.expandedViewType != ExpandedViewType.CALL) {
-            com.nothing.island.ai.ui.components.notchedCardShape(
-                notchWidthDp = preferences.expandedNotchWidth,
-                notchDepthDp = preferences.expandedNotchDepth,
-                cornerRadiusDp = animatedCornerRadius.value,
-                physicalCameraCenterXPx = geometry.centerXpx,
-                expandedCardLeftXPx = expandedCardLeftXPx,
-                expandedOffsetXDp = preferences.expandedOffsetX,
+        val outerCapsuleShape = when {
+            isExpanded && state.expandedViewType != ExpandedViewType.CALL ->
+                com.nothing.island.ai.ui.components.resolvedExpandedCardShape(
+                    isCameraCutoutEnabled = preferences.isCameraCutoutEnabled,
+                    punchHoleCornerRadiusDp = animatedCornerRadius.value,
+                    cutoutType = preferences.cutoutType,
+                )
+            isExpanded -> CutoutDetector.capsuleShape(
+                cutoutType = preferences.cutoutType,
+                bottomCornerRadiusDp = animatedCornerRadius.value,
+                isExpanded = true,
             )
-        } else {
-            RoundedCornerShape(animatedCornerRadius)
+            else -> CutoutDetector.capsuleShape(
+                cutoutType = preferences.cutoutType,
+                bottomCornerRadiusDp = animatedCornerRadius.value,
+                isExpanded = false,
+            )
         }
 
         val chibiState = com.nothing.island.ai.ui.components.resolveChibiState(
@@ -749,6 +772,7 @@ fun IslandOverlayView(
                 hasActiveNotification = activeNotification != null,
                 isMusicPlaying = currentTrack.isPlaying,
                 isChargingActive = isBatteryActive || isChargingPillVisible,
+                cutoutType = preferences.cutoutType,
             )
             val stageWidthDp = if (!isExpanded) maxOf(compactSpec.widthDp, animatedWidth.value).dp else animatedWidth
             val stageHeightDp = if (!isExpanded) maxOf(compactSpec.heightDp, animatedHeight.value).dp else animatedHeight
@@ -774,6 +798,7 @@ fun IslandOverlayView(
                         isCallRinging = activeEvent is IslandEvent.IncomingCallRinging,
                         notificationKey = activeNotification?.id,
                         reducedMotionEnabled = preferences.reducedMotionEnabled,
+                        cutoutType = preferences.cutoutType,
                         onMascotBoundsChanged = onMascotBoundsChanged,
                     )
                 }
@@ -940,7 +965,7 @@ fun IslandOverlayView(
                                 event = activeEvent!!,
                                 modifier = Modifier
                                     .width(220.dp)
-                                    .height(36.dp)
+                                    .height(maxOf(preferences.compactHeightDp, 36f).dp)
                                     .clickable { onToggleExpand() }
                             )
                         } else if (activeNotification != null) {
@@ -1013,7 +1038,10 @@ fun IslandOverlayView(
                             )
                         } else {
                             // COMPACT PILL MODE: Calibrated capsule dimensions and corner radius in DP
-                            val pillShape = RoundedCornerShape(preferences.cornerRadiusDp.dp)
+                            val pillShape = com.nothing.island.ai.ui.components.resolvedCompactCapsuleShape(
+                                bottomCornerRadiusDp = preferences.cornerRadiusDp,
+                                cutoutType = preferences.cutoutType,
+                            )
 
                             val downloadState = when (primaryDownload) {
                                 is IslandEvent.NotificationPosted -> primaryDownload.progressState
@@ -1486,7 +1514,10 @@ fun DashboardCard(
     modifier: Modifier = Modifier,
     isCameraCutoutEnabled: Boolean = false
 ) {
-    val cardShape = if (isCameraCutoutEnabled) com.nothing.island.ai.ui.components.currentNotchedCardShape() else RoundedCornerShape(26.dp)
+    val cardShape = com.nothing.island.ai.ui.components.resolvedExpandedCardShape(
+        isCameraCutoutEnabled = isCameraCutoutEnabled,
+        punchHoleCornerRadiusDp = 26f,
+    )
     var isConfirmingClear by remember { mutableStateOf(false) }
 
     var totalHeaderDrag by remember { mutableFloatStateOf(0f) }
@@ -2273,7 +2304,10 @@ fun NotificationEmptyFocusedCard(
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = RoundedCornerShape(26.dp)
+    val cardShape = com.nothing.island.ai.ui.components.resolvedExpandedCardShape(
+        isCameraCutoutEnabled = false,
+        punchHoleCornerRadiusDp = 26f,
+    )
     var dragX by remember { mutableFloatStateOf(0f) }
     Box(
         modifier = modifier

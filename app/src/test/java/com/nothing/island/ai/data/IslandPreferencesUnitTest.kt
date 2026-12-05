@@ -3,7 +3,9 @@ package com.nothing.island.ai.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.nothing.island.ai.CutoutDetector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -407,5 +409,27 @@ class IslandPreferencesUnitTest {
         testScheduler.advanceUntilIdle()
         assertEquals(1, repository.musicPreferencesFlow.first().excludedPackages.size)
         assertFalse(repository.musicPreferencesFlow.first().excludedPackages.contains("com.spotify.music"))
+    }
+
+    @Test
+    fun testRemovedMascotStringsSafelyFallbackToMatrixDotCat() = testScope.runTest {
+        val mascotKey = stringPreferencesKey("mascot_sprite_name")
+        repository.updateLiveCalibration(compactWidthDp = 140f, compactHeightDp = 38f)
+        repository.persistCurrentCalibration()
+        testScheduler.advanceUntilIdle()
+
+        listOf("GLYPH_ORB", "TAPE_BUDDY", "OWL", "BEE", "UNKNOWN_MASCOT").forEach { legacy ->
+            testDataStore.edit { prefs -> prefs[mascotKey] = legacy }
+            testScheduler.advanceUntilIdle()
+            val resolved = repository.preferencesFlow.first()
+            assertEquals("MATRIX_DOT_CAT", resolved.mascotSpriteName)
+            assertEquals(140f, resolved.compactWidthDp, 0.001f)
+            assertEquals(38f, resolved.compactHeightDp, 0.001f)
+        }
+
+        // Valid Chibi Anime mascot persists verbatim without migration fallback
+        testDataStore.edit { prefs -> prefs[mascotKey] = "KITSUNE_SHRINE" }
+        testScheduler.advanceUntilIdle()
+        assertEquals("KITSUNE_SHRINE", repository.preferencesFlow.first().mascotSpriteName)
     }
 }
