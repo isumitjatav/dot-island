@@ -4,12 +4,13 @@
 
 [![Live Website](https://img.shields.io/badge/Live_Site-GitHub_Pages-d71921?style=for-the-badge)](https://isumitjatav.github.io/dot-island/)
 [![Download Latest APK](https://img.shields.io/badge/Download-v1.3.1_APK-111111?style=for-the-badge&logo=android)](https://github.com/isumitjatav/dot-island/releases/latest)
+[![Obtainium](https://img.shields.io/badge/Track_Updates-Obtainium-111111?style=for-the-badge)](https://obtainium.imranr.dev/)
 [![Privacy](https://img.shields.io/badge/Privacy-100%25_Offline_%2F_No_INTERNET-00c853?style=for-the-badge)](https://isumitjatav.github.io/dot-island/privacy.html)
 [![License: MIT](https://img.shields.io/badge/License-MIT-262629?style=for-the-badge)](LICENSE)
 
 Dot Island turns the camera punch-hole on Android 10+ devices into a responsive, AMOLED-black Dynamic Capsule for active calls, media visualizers, charging telemetry, Bluetooth peripherals, and pixel companions — running strictly on-device with zero network permissions (`android.permission.INTERNET` is absent from the release manifest).
 
-→ **[Explore the Interactive Live Site](https://isumitjatav.github.io/dot-island/)** · **[Download DotIsland-v1.3.1.apk](https://github.com/isumitjatav/dot-island/releases/latest)**
+→ **[Explore the Interactive Live Site](https://isumitjatav.github.io/dot-island/)** · **[Download DotIsland-v1.3.1.apk](https://github.com/isumitjatav/dot-island/releases/latest)** · **Auto-Update via [Obtainium](https://obtainium.imranr.dev/)** (`https://github.com/isumitjatav/dot-island`)
 
 ---
 
@@ -48,8 +49,8 @@ Dot Island turns the camera punch-hole on Android 10+ devices into a responsive,
 
 - **Universal Punch-Hole Calibration (`124dp × 36dp` Capsule)**  
   Reads hardware `DisplayCutout` insets automatically and exposes fine X/Y offset, size, corner-radius, and independent expanded U-notch sliders in **Studios → Geometry Calibration** for center, left, or pill cutouts.
-- **Live In-Call Controls & Accurate Outgoing Detection**  
-  Distinguishes outgoing `CALLING...` from answered calls via `Notification.EXTRA_SHOW_CHRONOMETER` and `notification.when`, keeping the timer at `00:00` until pickup, with live `CallStyle` controls (Speaker, Mute, Hold, DTMF Keypad, Record, Answer/Decline).
+- **Live In-Call Controls, Contact Lookup & Telephony Protection**  
+  Distinguishes outgoing `CALLING...` from answered calls via `Notification.EXTRA_SHOW_CHRONOMETER` and `notification.when`, keeping the timer at `00:00` until pickup, with live controls (Speaker, Mute, Hold/Swap/Merge Call Waiting, DTMF Keypad, Answer/Decline), saved `ContactsContract.PhoneLookup` caller name & photo resolution, proximity ear-touch guard (`PROXIMITY_SCREEN_OFF_WAKE_LOCK` + `Sensor.TYPE_PROXIMITY`), default-dialer ringtone/vibration handling, and missed-call capsules with quick **Call Back** & Notification History persistence.
 - **Compact & Expanded Music Visualizer**  
   Syncs with Android `MediaSession` playback for animated audio visualizers, seek/transport controls, output device badges, and idle compact pill swipe-to-resume.
 - **Reactive Pixel Chibi Companion**  
@@ -63,8 +64,8 @@ Dot Island turns the camera punch-hole on Android 10+ devices into a responsive,
 
 ## 3-Step Installation & Setup
 
-1. **Download Signed APK:** Grab `DotIsland-v1.3.1.apk` from the **[Latest GitHub Release](https://github.com/isumitjatav/dot-island/releases/latest)**.
-2. **Grant Core Permissions:** Allow installation from your browser, open **Dot Island**, and enable **Display over other apps** and **Notification access** *(optional: enable Accessibility in System Settings as a top-bar anchor and global screenshot action)*.
+1. **Download Signed APK (or Track in Obtainium):** Grab `DotIsland-v1.3.1.apk` from the **[Latest GitHub Release](https://github.com/isumitjatav/dot-island/releases/latest)**, or paste `https://github.com/isumitjatav/dot-island` into **[Obtainium](https://obtainium.imranr.dev/)** for automatic release tracking.
+2. **Grant Core Permissions:** Allow installation from your browser, open **Dot Island**, and enable **Display over other apps** and **Notification access** *(optional: enable Accessibility for top-bar anchoring/screenshot actions, or Contacts/Phone permissions for caller lookup and in-capsule calling)*.
 3. **Calibrate & Start:** Open **Studios → Geometry Calibration** to align around your punch-hole and tap **Start Dot Island**.
 
 ---
@@ -72,7 +73,13 @@ Dot Island turns the camera punch-hole on Android 10+ devices into a responsive,
 ## Tech Stack & Verification
 
 - **Stack:** Kotlin, Jetpack Compose (`BOM 2024.12.01`), Material 3, AMOLED dot-matrix design tokens (`#000000` / `#111111` / `#FFFFFF` / `#D71921`), `minSdk 29` (Android 10+), `targetSdk 36`.
-- **Tests:** **399** JVM unit tests (`.\gradlew.bat testDebugUnitTest`) + on-device instrumentation & APK verification (`.\gradlew.bat assembleRelease`, `apkanalyzer manifest permissions` verified internet-free).
+- **Tests:** **429** JVM unit tests passed (`.\gradlew.bat testDebugUnitTest` / `./gradlew testDebugUnitTest`) + signed release build verification (`.\gradlew.bat assembleRelease`).
+- **Verify Zero-Internet Manifest:**
+  ```powershell
+  apkanalyzer manifest permissions app\build\outputs\apk\release\app-release.apk
+  # Confirm android.permission.INTERNET is absent
+  ```
+  *(Or upload the signed APK directly to [Exodus Privacy](https://reports.exodus-privacy.eu.org/) to verify zero trackers and zero network permissions.)*
 
 ---
 

@@ -1863,8 +1863,8 @@
           <div class="card-top">
             <span class="card-pill">03 • TELEPHONY</span>
           </div>
-          <h3>3-State Call UI &amp; Loudspeaker</h3>
-          <p>Incoming answer/decline, active connected controls with Android 12+ loudspeaker routing, and compact waveform pill.</p>
+          <h3>Full Call Capsule, Contacts &amp; Ear-Touch Guard</h3>
+          <p>Saved contact lookup, ringtone/vibration handling, proximity screen-off &amp; touch lock, call waiting swap/merge, and missed-call Call Back alerts.</p>
         </article>
 
         <!-- Smart Game Mode -->
@@ -1888,8 +1888,8 @@
             <span class="card-pill">05 • ZERO TELEMETRY</span>
             <a href="privacy.html" class="arrow-lift" aria-label="Read Privacy Policy">↗</a>
           </div>
-          <h3>100% On-Device Processing</h3>
-          <p>Zero network trackers, zero analytics, and zero message logging. All parsing runs locally in memory. <a href="privacy.html" style="color:#fff;text-decoration:underline;">Read policy</a>.</p>
+          <h3>100% On-Device, No INTERNET Permission</h3>
+          <p><code>android.permission.INTERNET</code> is omitted from the release manifest — zero network trackers, zero analytics, and 429 passing unit tests. <a href="privacy.html" style="color:#fff;text-decoration:underline;">Read policy</a>.</p>
         </article>
       </div>
     </section>
@@ -1970,8 +1970,8 @@
       <div class="steps">
         <div class="card" data-reveal>
           <div class="step-num">STEP 01</div>
-          <h3>Download Signed APK</h3>
-          <p>Grab <strong>DotIsland-v1.3.1.apk</strong> directly from GitHub Releases and allow installing from your browser.</p>
+          <h3>Download APK or Use Obtainium</h3>
+          <p>Grab <strong>DotIsland-v1.3.1.apk</strong> from GitHub Releases, or track updates automatically in <a href="https://obtainium.imranr.dev/" style="color:#fff;text-decoration:underline;">Obtainium</a> using <code>github.com/isumitjatav/dot-island</code>.</p>
         </div>
         <div class="card" data-reveal>
           <div class="step-num">STEP 02</div>
@@ -2125,7 +2125,7 @@
       const alertsFooterLabel = document.getElementById("alertsFooterLabel");
       const sampleAlerts = [
         { id: "a1", app: "WHATSAPP", badge: "W", title: "Aarav", body: "Dot Island v1.3.1 feels super snappy!", time: "NOW" },
-        { id: "a2", app: "GITHUB", badge: "G", title: "v1.3.1 Checks", body: "423 unit tests passed • APK signed", time: "1m ago" }
+        { id: "a2", app: "GITHUB", badge: "G", title: "v1.3.1 Checks", body: "429 unit tests passed • No INTERNET", time: "1m ago" }
       ];
       let alertsState = sampleAlerts.map(a => Object.assign({}, a));
       let focusedAlertId = null;

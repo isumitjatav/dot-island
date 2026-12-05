@@ -134,7 +134,8 @@
     <div class="card">
       <h2>1. Zero-Data On-Device Processing</h2>
       <p>
-        <strong>Dot Island</strong> runs 100% locally on your Android device. All notification summaries,
+        <strong>Dot Island</strong> runs 100% locally on your Android device and does not declare
+        <code>android.permission.INTERNET</code> in its release manifest. All notification summaries,
         media playback metadata, active call state indicators, Bluetooth peripheral status, and battery
         charging telemetry are processed strictly in memory in real time.
       </p>
@@ -151,7 +152,7 @@
         <li><strong>Notification Access (NotificationListenerService):</strong> Reads active notifications and media session state locally to render compact and expanded pills. Nothing is logged to disk or sent off-device.</li>
         <li><strong>Accessibility Service (Optional — AccessibilityService):</strong> Used strictly as a display anchor above the status bar and to execute user-configured global actions (such as taking a screenshot). Dot Island never reads screen passwords, never logs keystrokes, and collects zero accessibility data.</li>
         <li><strong>Bluetooth Connect (Optional):</strong> Reads connected audio device name and battery percentage locally for peripheral connection capsules.</li>
-        <li><strong>Answer Phone Calls &amp; Audio Routing (Optional):</strong> Allows accepting, declining, or toggling speakerphone on active calls directly from the Call UI capsule.</li>
+        <li><strong>Telephony, Contacts &amp; Call Controls (Optional):</strong> Allows answering/declining calls, toggling speakerphone, resolving saved contact names/photos via <code>READ_CONTACTS</code>, showing missed calls and call waiting via <code>READ_PHONE_STATE</code> / <code>READ_CALL_LOG</code>, dialing back via <code>CALL_PHONE</code>, and activating the proximity wake lock (<code>WAKE_LOCK</code>) to prevent ear mistouches.</li>
       </ul>
     </div>
 
