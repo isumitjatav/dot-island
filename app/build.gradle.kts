@@ -113,6 +113,12 @@ android {
             isReturnDefaultValues = true
         }
     }
+
+    dependenciesInfo {
+        // Required for F-Droid / IzzyOnDroid reproducible FOSS builds (strips Google Play metadata block)
+        includeInApk = false
+        includeInBundle = false
+    }
 }
 
 dependencies {

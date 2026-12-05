@@ -1,0 +1,4 @@
+- Added first-class Waterdrop / Teardrop display support alongside Punch-Hole mode
+- Added Expanded Card U-Notch toggle across Home, Settings, Style, and Geometry Studio
+- Replaced legacy mascots with Matrix Dot Cat + 11 Chibi Anime companions
+- Added ADB WRITE_SECURE_SETTINGS & Android 13+ setup notes; stripped Google dependency block

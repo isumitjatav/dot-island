@@ -1,0 +1,10 @@
+<p><b>Dot Island</b> transforms your Android camera punch-hole or waterdrop U-notch into an interactive, AMOLED-black Dynamic Capsule with spring animations and strictly offline, on-device processing (zero analytics and no <code>INTERNET</code> permission).</p>
+
+<p><b>Key Features</b></p>
+<ul>
+  <li><b>Punch-Hole &amp; Waterdrop / U-Notch Support:</b> Auto-detects hardware <code>DisplayCutout</code> insets with presets for Punch-Hole (124x36dp) and flush Waterdrop notches (156x40dp), an Expanded Card U-Notch toggle, and per-dp calibration sliders.</li>
+  <li><b>Live Calls &amp; Contact Resolution:</b> Handles incoming, outgoing (<code>CALLING...</code> hold until pickup), call waiting swap/merge, Speaker/Mute/Hold/DTMF keypad, proximity ear-touch guard, and missed-call Call Back alerts.</li>
+  <li><b>Now Playing Visualizer:</b> Syncs with Android MediaSession playback for real-time audio visualizers, album art, scrubbing controls, and swipe-to-resume idle pills.</li>
+  <li><b>Matrix Dot Cat + 11 Chibi Anime Companions:</b> Reactive Compose Canvas companions respond to idle, music, charging, incoming calls, and taps without obstructing status bar icons.</li>
+  <li><b>100% Offline Privacy:</b> No trackers, no cloud telemetry, and <code>android.permission.INTERNET</code> is omitted from the release manifest.</li>
+</ul>
