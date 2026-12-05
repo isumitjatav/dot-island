@@ -517,11 +517,12 @@ fun IslandOverlayView(
             ExpandedViewType.CALL -> {
                 val baseCutoutOffset = if (preferences.isCameraCutoutEnabled) 42 else 0
                 val mascotRowBoost = if (preferences.mascotEnabled && activeEvent !is IslandEvent.CallEnded && activeEvent !is IslandEvent.MissedCall) 14 else 0
+                val waitingBoost = if (telecomState.hasIncomingWaitingCall && activeEvent !is IslandEvent.CallEnded && activeEvent !is IslandEvent.MissedCall) 52 else 0
                 val desiredCallHeight = when {
                     activeEvent is IslandEvent.MissedCall -> 94 + baseCutoutOffset
-                    activeEvent is IslandEvent.CallEnded || !callControlsExpanded -> 78 + baseCutoutOffset + mascotRowBoost
-                    callNumpadExpanded -> 418 + baseCutoutOffset + mascotRowBoost
-                    else -> 228 + baseCutoutOffset + mascotRowBoost
+                    activeEvent is IslandEvent.CallEnded || !callControlsExpanded -> 78 + baseCutoutOffset + mascotRowBoost + waitingBoost
+                    callNumpadExpanded -> 418 + baseCutoutOffset + mascotRowBoost + waitingBoost
+                    else -> 228 + baseCutoutOffset + mascotRowBoost + waitingBoost
                 }
                 targetWidth = 344.dp
                 targetHeight = desiredCallHeight.dp
@@ -1369,6 +1370,14 @@ fun IslandOverlayView(
                             reducedMotionEnabled = preferences.reducedMotionEnabled,
                             onCallBack = onCallBackMissed,
                             onDismissMissed = onDismissMissed,
+                            hasWaitingCall = telecomState.hasIncomingWaitingCall,
+                            waitingCallerName = telecomState.incomingWaitingCallerName,
+                            onAnswerWaitingCall = {
+                                com.nothing.island.ai.telephony.IslandInCallService.instance?.answerWaitingCall()
+                            },
+                            onDeclineWaitingCall = {
+                                com.nothing.island.ai.telephony.IslandInCallService.instance?.declineWaitingCall()
+                            },
                             modifier = Modifier.fillMaxSize()
                         )
                     }

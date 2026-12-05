@@ -22,7 +22,10 @@ data class InCallTelecomState(
     val isIncoming: Boolean = false,
     val isDialing: Boolean = false,
     val durationSeconds: Long = 0L,
-    val callCount: Int = 0
+    val connectedAtMs: Long = 0L,
+    val callCount: Int = 0,
+    val hasIncomingWaitingCall: Boolean = false,
+    val incomingWaitingCallerName: String = "",
 ) {
     val isSpeakerOn: Boolean get() = audioRoute == CallAudioState.ROUTE_SPEAKER
     val isBluetoothOn: Boolean get() = audioRoute == CallAudioState.ROUTE_BLUETOOTH

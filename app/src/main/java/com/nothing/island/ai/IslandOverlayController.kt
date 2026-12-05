@@ -343,8 +343,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
         }
     }
 
-    fun callBackMissedCall(phoneNumber: String?, callerDisplayName: String?) {
-        dismissMissedCall()
+    private fun buildCallBackIntent(phoneNumber: String?, callerDisplayName: String?): Intent {
         val dialTarget = phoneNumber?.trim()?.takeIf { it.isNotBlank() }
             ?: CallerPhotoResolver.normalizePhoneLookupInput(callerDisplayName)
         val uri = if (!dialTarget.isNullOrBlank()) {
@@ -361,17 +360,69 @@ class IslandOverlayController private constructor(private val appContext: Contex
         } else {
             Intent.ACTION_DIAL
         }
-        val intent = Intent(action, uri).apply {
+        return Intent(action, uri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+    }
+
+    private fun recordMissedCallIntoHistory(event: IslandEvent.MissedCall) {
+        try {
+            val prefs = preferencesRepository.liveNotificationPreferences.value
+            if (prefs.previewMode == NotificationPreviewMode.HIDDEN) return
+            val intent = buildCallBackIntent(event.phoneNumber, event.callerDisplayName)
+            val pendingIntent = android.app.PendingIntent.getActivity(
+                appContext,
+                event.id.hashCode(),
+                intent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            val actionGen = NotificationActionBridge.register(
+                key = event.id,
+                packageName = appContext.packageName,
+                contentIntent = pendingIntent,
+                actions = listOf(
+                    com.nothing.island.ai.notifications.NotificationActionItem(
+                        title = "Call Back",
+                        actionIntent = pendingIntent,
+                    )
+                ),
+            )
+            val bodyText = event.phoneNumber?.takeIf {
+                it.isNotBlank() && !it.equals(event.callerDisplayName, ignoreCase = true)
+            } ?: "Missed call • Tap Call Back"
+            historyRepository.recordNotification(
+                key = event.id,
+                packageName = appContext.packageName,
+                appDisplayName = "Missed Call",
+                title = event.callerDisplayName,
+                text = bodyText,
+                subText = "Missed Call",
+                category = "missed_call",
+                postTime = event.missedAtMs,
+                sourcePostTime = event.missedAtMs,
+                ingestSequence = event.missedAtMs,
+                isOngoing = false,
+                isClearable = true,
+                previewMode = prefs.previewMode,
+                actionGeneration = actionGen,
+            )
+            Log.d(TAG, "Persisted missed call into Recent Alerts history: id=${event.id}, caller=${event.callerDisplayName}")
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to persist missed call into history", e)
+        }
+    }
+
+    fun callBackMissedCall(phoneNumber: String?, callerDisplayName: String?) {
+        dismissMissedCall()
+        val intent = buildCallBackIntent(phoneNumber, callerDisplayName)
         try {
             appContext.startActivity(intent)
-            Log.i(TAG, "Call Back launched ($action) for missed call target=${dialTarget ?: "dialer"}")
+            Log.i(TAG, "Call Back launched (${intent.action}) for missed call target=${phoneNumber ?: callerDisplayName ?: "dialer"}")
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to launch $action for missed call; falling back to ACTION_DIAL", e)
+            Log.w(TAG, "Failed to launch ${intent.action} for missed call; falling back to ACTION_DIAL", e)
             runCatching {
                 appContext.startActivity(
-                    Intent(Intent.ACTION_DIAL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    Intent(Intent.ACTION_DIAL, intent.data).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }
         }
@@ -938,6 +989,9 @@ class IslandOverlayController private constructor(private val appContext: Contex
 
                 scope.launch {
                     eventEngine.events.collect { event ->
+                        if (event is IslandEvent.MissedCall) {
+                            recordMissedCallIntoHistory(event)
+                        }
                         pm.processEvent(event)
                     }
                 }
@@ -1355,6 +1409,9 @@ class IslandOverlayController private constructor(private val appContext: Contex
 
                 scope.launch {
                     eventEngine.events.collect { event ->
+                        if (event is IslandEvent.MissedCall) {
+                            recordMissedCallIntoHistory(event)
+                        }
                         pm.processEvent(event)
                     }
                 }
@@ -2099,10 +2156,15 @@ class IslandOverlayController private constructor(private val appContext: Contex
             mascotBoundsRect.setEmpty()
         }
 
+        val waitingBoostDp = if (CallController.telecomState.value.hasIncomingWaitingCall &&
+            state.activeEvent !is IslandEvent.CallEnded &&
+            state.activeEvent !is IslandEvent.MissedCall
+        ) 52f else 0f
         val callExpandedHeightDp = when (state.activeEvent) {
             is IslandEvent.MissedCall -> if (prefs.isCameraCutoutEnabled) 136f else 98f
             else -> (if (prefs.isCameraCutoutEnabled) 120f else 78f) +
-                if (prefs.mascotEnabled && state.activeEvent !is IslandEvent.CallEnded) 14f else 0f
+                (if (prefs.mascotEnabled && state.activeEvent !is IslandEvent.CallEnded) 14f else 0f) +
+                waitingBoostDp
         }
         val heightDp = if (isQuickToolsExpanded) {
             360f // Room for tiles, shortcuts, contacts and the bottom control row
@@ -2337,7 +2399,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
      */
     fun executeNotificationAction(notificationId: String, actionIndex: Int) {
         stateManager.acknowledgeLatestNotification()
-        val fired = NotificationActionBridge.executeAction(notificationId, actionIndex)
+        val fired = NotificationActionBridge.executeAction(notificationId, actionIndex, appContext)
         Log.d(TAG, "executeNotificationAction: id=$notificationId, index=$actionIndex, fired=$fired")
     }
 

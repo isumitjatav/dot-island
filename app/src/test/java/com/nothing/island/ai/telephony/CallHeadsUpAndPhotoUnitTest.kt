@@ -355,4 +355,19 @@ class CallHeadsUpAndPhotoUnitTest {
             )
         )
     }
+
+    @Test
+    fun telecomState_tracksWaitingCallAndConnectTimestamp() {
+        val state = InCallTelecomState(
+            callState = android.telecom.Call.STATE_ACTIVE,
+            callerName = "Alex",
+            connectedAtMs = 1_700_000_000_000L,
+            hasSecondCall = true,
+            hasIncomingWaitingCall = true,
+            incomingWaitingCallerName = "Sam",
+        )
+        assertTrue(state.hasIncomingWaitingCall)
+        assertEquals("Sam", state.incomingWaitingCallerName)
+        assertEquals(1_700_000_000_000L, state.connectedAtMs)
+    }
 }

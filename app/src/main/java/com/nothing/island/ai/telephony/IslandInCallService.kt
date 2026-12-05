@@ -191,19 +191,35 @@ class IslandInCallService : InCallService() {
         if (isRinging) {
             ringingCallIds.add(callId)
             ringerSilencedByUser = false
-            startIncomingRingtoneAndVibrationIfNeeded()
-            val event = IslandEvent.IncomingCallRinging(
-                id = "call_$callId",
-                callId = callId,
-                callerDisplayName = callerName,
-                isVideoCall = isVideoCall,
-                contactPhoto = callPhoto
-            )
-            eventEngine?.emit(event)
-            try {
-                IslandOverlayController.getInstance(applicationContext).expandCall()
-            } catch (_: Exception) {}
-            Log.i(TAG, "Emitted IncomingCallRinging for $callId: $callerName")
+            val hasOtherOngoingCall = callMap.values.any {
+                it != call && (
+                    it.state == Call.STATE_ACTIVE ||
+                        it.state == Call.STATE_HOLDING ||
+                        it.state == Call.STATE_DIALING ||
+                        it.state == Call.STATE_CONNECTING
+                    )
+            }
+            if (!hasOtherOngoingCall) {
+                startIncomingRingtoneAndVibrationIfNeeded()
+                val event = IslandEvent.IncomingCallRinging(
+                    id = "call_$callId",
+                    callId = callId,
+                    callerDisplayName = callerName,
+                    isVideoCall = isVideoCall,
+                    contactPhoto = callPhoto
+                )
+                eventEngine?.emit(event)
+                try {
+                    IslandOverlayController.getInstance(applicationContext).expandCall()
+                } catch (_: Exception) {}
+                Log.i(TAG, "Emitted IncomingCallRinging for $callId: $callerName")
+            } else {
+                updateTelecomState()
+                try {
+                    IslandOverlayController.getInstance(applicationContext).expandCall()
+                } catch (_: Exception) {}
+                Log.i(TAG, "Incoming waiting call $callId ($callerName) surfaced on active call card")
+            }
         } else if (isDialing || isActive) {
             val event = IslandEvent.CallConnected(
                 id = "call_connected_$callId",
@@ -388,9 +404,9 @@ class IslandInCallService : InCallService() {
 
         runCatching {
             val controller = IslandOverlayController.getInstance(applicationContext)
-            controller.stopCallTicker()
             IslandNotificationListenerService.clearActiveCallKeyIfMatches(callId)
 
+            val remainingCall = primaryCall
             if (disconnectCode == DisconnectCause.MISSED || (wasRinging && disconnectCode == DisconnectCause.MISSED)) {
                 val nowMs = System.currentTimeMillis()
                 controller.recordMissedCallEmitted(callerName, phoneNumber, nowMs)
@@ -404,9 +420,44 @@ class IslandInCallService : InCallService() {
                         contactPhoto = contactPhoto
                     )
                 )
-                controller.collapseIfExpandedCall()
+                if (remainingCall == null) {
+                    controller.stopCallTicker()
+                    controller.collapseIfExpandedCall()
+                }
                 Log.i(TAG, "Emitted MissedCall for $callId: caller=$callerName, number=$phoneNumber")
+            } else if (remainingCall != null && remainingCall.state != Call.STATE_DISCONNECTED) {
+                // Multi-call transition: keep remaining call ticker & state alive instead of emitting CallEnded
+                val remId = System.identityHashCode(remainingCall).toString()
+                val remHandle = callPhoneNumbers[remId] ?: remainingCall.details?.handle?.schemeSpecificPart
+                val remResolved = ContactResolver.resolveCaller(
+                    context = applicationContext,
+                    phoneNumber = remHandle,
+                    fallbackName = callCallerNames[remId] ?: remainingCall.details?.callerDisplayName,
+                )
+                val remDialing = remainingCall.state == Call.STATE_DIALING || remainingCall.state == Call.STATE_CONNECTING
+                val remConnectedAt = if (remDialing) 0L else (remainingCall.details?.connectTimeMillis ?: System.currentTimeMillis())
+                val remElapsed = if (remDialing || remConnectedAt <= 0L) 0L else ((System.currentTimeMillis() - remConnectedAt) / 1000L).coerceAtLeast(0L)
+                controller.eventEngine.emit(
+                    IslandEvent.CallConnected(
+                        id = "call_connected_$remId",
+                        callId = remId,
+                        callerDisplayName = remResolved.displayName,
+                        durationSeconds = remElapsed,
+                        isDialing = remDialing,
+                        connectedAtMs = remConnectedAt,
+                        contactPhoto = remResolved.photoBitmap,
+                    )
+                )
+                controller.startCallTicker(
+                    callId = remId,
+                    caller = remResolved.displayName,
+                    contactPhoto = remResolved.photoBitmap,
+                    isDialing = remDialing,
+                    connectedAtMs = remConnectedAt,
+                )
+                Log.i(TAG, "Call $callId disconnected while remaining call $remId stays active")
             } else {
+                controller.stopCallTicker()
                 val event = IslandEvent.CallEnded(
                     id = "call_ended_$callId",
                     callId = callId
@@ -665,6 +716,18 @@ class IslandInCallService : InCallService() {
 
         val isRinging = p?.state == Call.STATE_RINGING
         val isDialing = p?.state == Call.STATE_DIALING || p?.state == Call.STATE_CONNECTING
+        val connectedAt = if (!isRinging && !isDialing) (details?.connectTimeMillis ?: 0L) else 0L
+
+        val waitingCall = callMap.values.firstOrNull { it != p && it.state == Call.STATE_RINGING }
+        val waitingName = if (waitingCall != null) {
+            ContactResolver.resolveCaller(
+                context = applicationContext,
+                phoneNumber = waitingCall.details?.handle?.schemeSpecificPart,
+                fallbackName = waitingCall.details?.callerDisplayName,
+            ).displayName
+        } else {
+            ""
+        }
 
         val state = InCallTelecomState(
             callState = p?.state ?: Call.STATE_DISCONNECTED,
@@ -680,10 +743,38 @@ class IslandInCallService : InCallService() {
             callerNumber = number,
             isIncoming = isRinging,
             isDialing = isDialing,
-            callCount = callMap.size
+            connectedAtMs = connectedAt,
+            callCount = callMap.size,
+            hasIncomingWaitingCall = waitingCall != null,
+            incomingWaitingCallerName = waitingName,
         )
         _telecomState.value = state
         CallController.syncTelecomState(state)
+    }
+
+    /**
+     * Answers an incoming waiting call (placing any active call on hold first).
+     */
+    fun answerWaitingCall(): Boolean {
+        stopIncomingRingtoneAndVibration()
+        val waitingCall = callMap.values.firstOrNull { it.state == Call.STATE_RINGING } ?: return false
+        callMap.values.firstOrNull { it != waitingCall && it.state == Call.STATE_ACTIVE }?.hold()
+        waitingCall.answer(VideoProfile.STATE_AUDIO_ONLY)
+        updateTelecomState()
+        Log.i(TAG, "Answered waiting call: ${System.identityHashCode(waitingCall)}")
+        return true
+    }
+
+    /**
+     * Declines an incoming waiting call without interrupting the primary active call.
+     */
+    fun declineWaitingCall(): Boolean {
+        stopIncomingRingtoneAndVibration()
+        val waitingCall = callMap.values.firstOrNull { it.state == Call.STATE_RINGING } ?: return false
+        waitingCall.reject(false, null)
+        updateTelecomState()
+        Log.i(TAG, "Declined waiting call: ${System.identityHashCode(waitingCall)}")
+        return true
     }
 
     /**

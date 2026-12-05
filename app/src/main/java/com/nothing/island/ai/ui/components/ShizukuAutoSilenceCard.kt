@@ -1,5 +1,7 @@
 package com.nothing.island.ai.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -494,6 +496,65 @@ fun ShizukuAutoSilenceCard(
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
+                            }
+                        }
+
+                        // 5. OPTIONAL ONE-TAP ADB COMMAND FOR PC SETUP WITHOUT SHIZUKU
+                        var copiedAdb by remember { mutableStateOf(false) }
+                        val adbCmd = "adb shell pm grant com.nothing.island.ai android.permission.WRITE_SECURE_SETTINGS"
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(NothingPrimaryBackground)
+                                .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "OR GRANT VIA PC ADB (NO SHIZUKU APP)",
+                                    color = NothingMutedText,
+                                    fontSize = 9.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = adbCmd,
+                                    color = NothingSecondaryText,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    lineHeight = 14.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (copiedAdb) NothingSuccess.copy(alpha = 0.2f) else NothingElevatedSurface)
+                                    .border(
+                                        1.dp,
+                                        if (copiedAdb) NothingSuccess else NothingDivider,
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("Dot Island ADB Grant", adbCmd))
+                                        copiedAdb = true
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (copiedAdb) "COPIED" else "COPY",
+                                    color = if (copiedAdb) NothingSuccess else NothingPrimaryText,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }

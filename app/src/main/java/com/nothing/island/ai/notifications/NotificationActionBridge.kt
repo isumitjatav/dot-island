@@ -175,14 +175,22 @@ object NotificationActionBridge {
     /**
      * Safely executes an action button intent by index.
      */
-    fun executeAction(key: String, actionIndex: Int): Boolean {
+    fun executeAction(key: String, actionIndex: Int, context: Context? = null): Boolean {
         val entry = entries[key] ?: return false
         val list = entry.actions
         if (actionIndex < 0 || actionIndex >= list.size) return false
         val action = list[actionIndex]
         val intent = action.actionIntent ?: return false
         return try {
-            intent.send()
+            if (context != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val options = android.app.ActivityOptions.makeBasic()
+                options.setPendingIntentBackgroundActivityStartMode(
+                    android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                )
+                intent.send(context, 0, null, null, null, null, options.toBundle())
+            } else {
+                intent.send()
+            }
             Log.d(TAG, "Fired action PendingIntent (index $actionIndex) for key=$key")
             true
         } catch (e: PendingIntent.CanceledException) {

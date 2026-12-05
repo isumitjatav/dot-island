@@ -367,6 +367,10 @@ fun CallExpandedView(
     reducedMotionEnabled: Boolean = false,
     onCallBack: ((String?, String?) -> Unit)? = null,
     onDismissMissed: (() -> Unit)? = null,
+    hasWaitingCall: Boolean = false,
+    waitingCallerName: String = "",
+    onAnswerWaitingCall: (() -> Unit)? = null,
+    onDeclineWaitingCall: (() -> Unit)? = null,
 ) {
     val isRinging = event is IslandEvent.IncomingCallRinging
     val isEnded = event is IslandEvent.CallEnded
@@ -801,6 +805,86 @@ fun CallExpandedView(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        // Inline Call-Waiting Strip when a 2nd incoming call arrives during an active call
+        AnimatedVisibility(
+            visible = hasWaitingCall && !isEnded && !isMissed,
+            enter = expandVertically(spring(dampingRatio = 0.8f, stiffness = 420f)) + fadeIn(tween(150)),
+            exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 480f)) + fadeOut(tween(110))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF1A1A1E))
+                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "CALL WAITING",
+                        color = answerGreen,
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = waitingCallerName.ifBlank { "Incoming Call" },
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .requiredSize(30.dp)
+                            .clip(CircleShape)
+                            .background(declineRed)
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onDeclineWaitingCall?.invoke()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CallEnd,
+                            contentDescription = "Decline Waiting Call",
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .requiredSize(30.dp)
+                            .clip(CircleShape)
+                            .background(answerGreen)
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onAnswerWaitingCall?.invoke()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Call,
+                            contentDescription = "Answer & Hold Active",
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp)
+                        )
                     }
                 }
             }

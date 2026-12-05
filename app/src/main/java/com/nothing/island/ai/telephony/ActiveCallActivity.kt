@@ -136,11 +136,23 @@ fun ActiveCallContent(onDismiss: () -> Unit) {
         }
     }
 
-    var elapsedSeconds by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
+    var elapsedSeconds by remember(telecomState.connectedAtMs) {
+        mutableLongStateOf(
+            if (telecomState.connectedAtMs > 0L && !telecomState.isDialing && !telecomState.isIncoming) {
+                ((System.currentTimeMillis() - telecomState.connectedAtMs) / 1000L).coerceAtLeast(0L)
+            } else {
+                0L
+            }
+        )
+    }
+    LaunchedEffect(telecomState.connectedAtMs, telecomState.isDialing, telecomState.isIncoming) {
         while (true) {
+            elapsedSeconds = if (telecomState.connectedAtMs > 0L && !telecomState.isDialing && !telecomState.isIncoming) {
+                ((System.currentTimeMillis() - telecomState.connectedAtMs) / 1000L).coerceAtLeast(0L)
+            } else {
+                0L
+            }
             delay(1000)
-            elapsedSeconds += 1
         }
     }
 
@@ -308,7 +320,11 @@ fun ActiveCallContent(onDismiss: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "2nd Call Active",
+                            text = if (telecomState.hasIncomingWaitingCall) {
+                                "CALL WAITING • ${telecomState.incomingWaitingCallerName}"
+                            } else {
+                                "2nd Call Active"
+                            },
                             color = NothingPrimaryText,
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,
