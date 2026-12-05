@@ -52,7 +52,3 @@ captures/
 # OS specific files
 .DS_Store
 Thumbs.db
-
-# Reference APKs and extracted binaries
-reference-apks/
-reference/Nectarlink/

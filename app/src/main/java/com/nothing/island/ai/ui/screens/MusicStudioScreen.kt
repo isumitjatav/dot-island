@@ -264,7 +264,7 @@ fun MusicStudioScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Section: Secondary Controls (From Reference Screenshots)
+        // Section: Secondary Controls
         NothingSectionHeader(title = "SECONDARY SETTINGS")
         NothingCard(variant = NothingCardVariant.STANDARD) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -325,7 +325,7 @@ fun CallCompactView(
 
 /**
  * State 2 & 3: Expanded Call Capsule (344.dp x 78.dp, CircleShape / stadium capsule).
- * Matches authentic reference layout:
+ * Layout:
  * - Left: 48.dp circular caller photo or gradient initials avatar.
  * - Center: "Incoming Call" / live duration timer ("00:01") + bold caller name.
  * - Right (44.dp circles, 10.dp gap):

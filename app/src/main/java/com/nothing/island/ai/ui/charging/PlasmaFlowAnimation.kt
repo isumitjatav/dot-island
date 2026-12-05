@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
  * Style 8: Plasma Flow Animation (Fluid & Elemental)
  *
  * Multi-stop angular sweep gradient with continuous rotation around the punch-hole.
- * Adapts rotational gradient vortex from Reference A #2 & Reference A Wave #5.
  */
 @Composable
 fun PlasmaFlowAnimation(

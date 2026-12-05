@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
  * Style 11: Minimalist Bolt Animation (Technical & Minimalist)
  *
  * Subtle high-contrast lightning glyph with breathing pulse glow.
- * Adapts clean indicator from Reference A #33 & Reference B ap2.
  */
 @Composable
 fun MinimalistBoltAnimation(

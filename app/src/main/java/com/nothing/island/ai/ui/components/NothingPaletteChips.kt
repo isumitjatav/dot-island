@@ -40,8 +40,8 @@ import com.nothing.island.ai.ui.theme.NothingTokens
 /**
  * Nothing OS 3.x Inspired Palette Chips
  *
- * Implements removable color chips with (x) badges and an optional "+ Add Color" chip,
- * matching the reference controls observed in flashy border animation style.
+ * Implements removable color chips with (x) badges and an optional "+ Add Color" chip
+ * for customizable accent palettes.
  */
 @Composable
 fun NothingPaletteChips(

@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
  *
  * Technical battery cell enclosure with 5 discrete segmented blocks.
  * The active filling block pulses during charging.
- * Adapts battery enclosure from Reference A #34 & #35.
  */
 @Composable
 fun BatteryCellAnimation(

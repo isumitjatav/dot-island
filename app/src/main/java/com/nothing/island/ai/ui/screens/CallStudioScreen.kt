@@ -69,7 +69,7 @@ import com.nothing.island.ai.ui.theme.NothingTokens
 import kotlinx.coroutines.launch
 
 /**
- * Dedicated Call studio — reference-style settings with a live animated call
+ * Dedicated Call studio — call behavior settings with a live animated call
  * pill preview whose controls respond to the toggles.
  */
 @Composable
@@ -263,7 +263,7 @@ enum class CallPreviewState {
     COMPACT_ONGOING
 }
 
-/** Animated reference-style 3-state call preview. */
+/** Animated 3-state call preview. */
 @Composable
 private fun LiveCallPreview(
     previewState: CallPreviewState,
@@ -296,7 +296,7 @@ private fun LiveCallPreview(
     ) {
         when (previewState) {
             CallPreviewState.COMPACT_ONGOING -> {
-                // Symmetrical ~200dp x 36dp stadium pill matching reference
+                // Symmetrical ~200dp x 36dp stadium pill
                 Box(
                     modifier = Modifier
                         .width(200.dp)
@@ -352,7 +352,7 @@ private fun LiveCallPreview(
             }
 
             CallPreviewState.EXPANDED_INCOMING -> {
-                // 344dp x 78dp capsule matching reference
+                // 344dp x 78dp capsule
                 Box(
                     modifier = Modifier
                         .width(344.dp)
@@ -416,7 +416,7 @@ private fun LiveCallPreview(
             }
 
             CallPreviewState.EXPANDED_CONNECTED -> {
-                // 344dp x 78dp capsule matching reference
+                // 344dp x 78dp capsule
                 Box(
                     modifier = Modifier
                         .width(344.dp)

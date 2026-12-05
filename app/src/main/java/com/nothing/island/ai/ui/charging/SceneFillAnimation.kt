@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 /**
  * Original scene-fill charging animation: a colored scene fills the pill from
  * the left up to the battery percentage, with a small character at the fill
- * boundary. Inspired by the reference apps' *behavior*, drawn fresh here.
+ * boundary.
  */
 @Composable
 fun SceneFillAnimation(

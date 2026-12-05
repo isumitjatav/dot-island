@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
  * Style 3: Wireframe Orbit Animation (Nothing Signature)
  *
  * Dual counter-rotating technical wireframe ellipses.
- * Adapts technical orbit geometry from Reference A #16 & #12.
  */
 @Composable
 fun WireframeOrbitAnimation(

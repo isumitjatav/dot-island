@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
  * Style 7: Cyber Horizon Animation (Fluid & Elemental)
  *
  * Dual neon laser lines sweeping laterally across the notch with rhythmic pulse expansion.
- * Adapts horizontal beam sweep from Reference A #30.
  */
 @Composable
 fun CyberHorizonAnimation(

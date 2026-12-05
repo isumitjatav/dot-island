@@ -28,7 +28,6 @@ import kotlin.math.sin
  * Style 4: Nothing Red Surge Animation (Nothing Signature)
  *
  * Surgical Nothing Red energy surge tracing the contour, leaving a ruby particle trail.
- * Adapts directional energy surge from Reference A Wave #8.
  */
 @Composable
 fun NothingRedSurgeAnimation(

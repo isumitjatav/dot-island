@@ -38,7 +38,7 @@ import com.nothing.island.ai.ui.theme.NothingTokens
 import kotlinx.coroutines.launch
 
 /**
- * Reference-style Quick Controls settings: a live preview panel whose toggles
+ * Quick Controls settings: a live preview panel whose toggles
  * control which tools appear in the island's quick controls drawer.
  */
 @Composable

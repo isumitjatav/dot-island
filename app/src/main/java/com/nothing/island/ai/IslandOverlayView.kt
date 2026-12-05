@@ -1145,7 +1145,7 @@ fun IslandOverlayView(
                     Box(
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        // Reference-style slide-down: the card drops out of the
+                        // Spring slide-down: the card drops out of the
                         // capsule with a spring, and fades/slides in. Skipped when
                         // reduced motion is enabled.
                         val reveal by animateFloatAsState(

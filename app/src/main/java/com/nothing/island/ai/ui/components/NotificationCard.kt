@@ -654,7 +654,7 @@ fun NotificationCard(
                         }
                     }
 
-                    // Red indicator dot matching reference image
+                    // Red notification indicator dot
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
@@ -871,7 +871,7 @@ fun NotificationCard(
                     }
                 } else if (notificationKey != null) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    // Reference pill action buttons (Image 1): [ REPLY • ] [ OPEN ] [ DISMISS ]
+                    // Notification pill action buttons: [ REPLY • ] [ OPEN ] [ DISMISS ]
                     val replyActionIndex = actionEntry?.actions?.indexOfFirst { it.isReply } ?: -1
                     val hasReply = (replyActionIndex != -1 || onSendReply != null)
                     val hasOpen = (actionEntry?.contentIntent != null || onOpenContent != null)

@@ -27,7 +27,6 @@ import kotlin.math.sin
  * Style 5: Liquid Mercury Animation (Fluid & Elemental)
  *
  * Monochrome fluid reservoir with buoyant meniscus physics.
- * Adapts fluid reservoir mechanics from Reference A #10 & Reference A Wave #1.
  */
 @Composable
 fun LiquidMercuryAnimation(

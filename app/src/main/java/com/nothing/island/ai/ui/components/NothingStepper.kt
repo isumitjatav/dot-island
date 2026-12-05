@@ -40,8 +40,7 @@ import com.nothing.island.ai.ui.theme.NothingTokens
 /**
  * Nothing OS 3.x Stepper Slider
  *
- * Flanks the track with tactile (-) and (+) stepper buttons for exact numerical tuning,
- * matching the reference controls observed in flashy border animation and notification studios.
+ * Flanks the track with tactile (-) and (+) stepper buttons for exact numerical tuning.
  */
 @Composable
 fun NothingStepperSlider(

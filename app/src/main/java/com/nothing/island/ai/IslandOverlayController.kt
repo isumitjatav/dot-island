@@ -953,7 +953,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
                 val compactHeightPx = CutoutDetector.dpToPx(currentPrefs.compactHeightDp, service)
                 val topMarginPx = CutoutDetector.dpToPx(currentPrefs.topMarginDp, service)
 
-                // Reference flags: FLAG_NOT_FOCUSABLE (8) | FLAG_NOT_TOUCH_MODAL (32) | FLAG_LAYOUT_NO_LIMITS (512) = 552
+                // Overlay window flags: FLAG_NOT_FOCUSABLE (8) | FLAG_NOT_TOUCH_MODAL (32) | FLAG_LAYOUT_NO_LIMITS (512) = 552
                 val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                         WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                         WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
@@ -2017,7 +2017,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
             repository.expandMusic()
 
             // Auto-collapse the music player a few seconds after it opens so the
-            // island returns to the compact pill (reference behavior).
+            // island returns to the compact pill.
             val prefs = preferencesRepository.liveMusicPreferences.value
             if (prefs.isAutoExpandEnabled) {
                 autoExpandJob = controllerScope?.launch {

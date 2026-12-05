@@ -57,7 +57,6 @@ import com.nothing.island.ai.ui.theme.NothingTokens
 
 /**
  * Preview states supported by the Interactive Preview Engine.
- * Matches all scenarios discovered across the 20 reference screenshots.
  */
 enum class IslandPreviewMode(val label: String, val isExpanded: Boolean) {
     IDLE("IDLE", false),

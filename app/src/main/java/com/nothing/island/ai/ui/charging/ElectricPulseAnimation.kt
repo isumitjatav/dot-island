@@ -27,7 +27,6 @@ import kotlin.math.sin
  * Style 6: Electric Pulse Animation (Fluid & Elemental)
  *
  * High-frequency electrical discharges with surging lightning glyphs and dynamic discharge arcs.
- * Adapts high-voltage discharge from Reference A #11, #22 & #23.
  */
 @Composable
 fun ElectricPulseAnimation(

@@ -26,7 +26,6 @@ import kotlin.math.sin
  *
  * Precision 270-degree calibrated technical tick dial.
  * Ticks illuminate progressively up to the active battery percentage.
- * Adapts progressive meter from Reference A #32 & #34.
  */
 @Composable
 fun DigitalGaugeAnimation(

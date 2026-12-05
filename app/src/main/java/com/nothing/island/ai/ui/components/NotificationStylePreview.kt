@@ -35,7 +35,7 @@ import com.nothing.island.ai.ui.theme.NothingSecondaryText
 import com.nothing.island.ai.ui.theme.NothingTokens
 
 /**
- * Reference-style notification presentation picker: two visual cards showing a
+ * Visual notification presentation picker: two interactive cards showing a
  * phone mockup with the resulting island popup. Selecting a card changes the
  * preview live with an animation.
  */

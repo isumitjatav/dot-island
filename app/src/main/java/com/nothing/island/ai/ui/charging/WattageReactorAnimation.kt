@@ -25,7 +25,6 @@ import kotlin.math.sin
  * Style 10: Wattage Reactor Animation (Technical & Minimalist)
  *
  * Kinetic reactor power bars scaling with charging speed.
- * Adapts power bolt indicator from Reference A #36 & Reference B ap2.
  */
 @Composable
 fun WattageReactorAnimation(
