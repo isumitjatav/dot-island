@@ -418,6 +418,14 @@ class IslandNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        handleNotificationPosted(sbn, runCatching { currentRanking }.getOrNull())
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?, rankingMap: RankingMap?) {
+        handleNotificationPosted(sbn, rankingMap ?: runCatching { currentRanking }.getOrNull())
+    }
+
+    private fun handleNotificationPosted(sbn: StatusBarNotification?, rankingMap: RankingMap?) {
         if (sbn == null) return
 
         ingestionScope.launch {
@@ -741,8 +749,13 @@ class IslandNotificationListenerService : NotificationListenerService() {
                 val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
                 val isKeyguardLocked = keyguardManager?.isKeyguardLocked ?: false
 
-                // 3. Process through NotificationFilter
-                val event = notificationFilter.filter(sbn, prefs, isKeyguardLocked)
+                // 3. Process through NotificationFilter (with channel importance & priority ranking)
+                val ranking = rankingMap?.let { map ->
+                    Ranking().also { out ->
+                        if (!map.getRanking(key, out)) return@let null
+                    }
+                }
+                val event = notificationFilter.filter(sbn, prefs, isKeyguardLocked, ranking)
                 if (event == null) {
                     Log.d(TAG, "Notification dropped or suppressed by filter for key=$key")
                     return@launch

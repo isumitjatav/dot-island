@@ -1,11 +1,14 @@
 package com.nothing.island.ai.gamemode
 
+import android.app.Notification
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
+import android.telecom.Call
+import com.nothing.island.ai.engine.IslandEvent
 
 /**
  * GameModeDetector
@@ -86,6 +89,83 @@ class GameModeDetector(
             "com.android.launcher"
         )
 
+        private val SUPPRESSED_GAME_CATEGORIES = setOf(
+            Notification.CATEGORY_PROMO,
+            Notification.CATEGORY_RECOMMENDATION,
+            Notification.CATEGORY_SOCIAL,
+            Notification.CATEGORY_PROGRESS,
+            Notification.CATEGORY_SERVICE,
+            Notification.CATEGORY_STATUS,
+        )
+
+        /**
+         * Returns true when a notification represents a time-critical or high-priority message
+         * that should break through active game-mode / fullscreen suppression:
+         * - Alarms, calendar events, reminders, or extracted OTP codes
+         * - Direct messaging alerts (`CATEGORY_MESSAGE` or `MessagingStyle`) at default+ importance
+         * - High-importance (`>= IMPORTANCE_HIGH`), high-priority (`>= PRIORITY_HIGH`), or starred/DND-bypass contacts
+         * Promotional, progress, social-feed, and low-importance/silent notifications remain suppressed.
+         */
+        fun isPriorityNotificationForGameBreakthrough(event: IslandEvent.NotificationPosted): Boolean {
+            val isCriticalSystemAlert = event.category == Notification.CATEGORY_ALARM ||
+                event.category == Notification.CATEGORY_EVENT ||
+                event.category == Notification.CATEGORY_REMINDER ||
+                !event.extractedOtpCode.isNullOrBlank()
+            if (isCriticalSystemAlert) {
+                return true
+            }
+
+            if (event.hasProgress || event.category in SUPPRESSED_GAME_CATEGORIES) {
+                return event.isStarredOrPriorityContact
+            }
+
+            val isLowImportance = event.importance < 3 || event.notificationPriority < 0
+            if (isLowImportance && !event.isStarredOrPriorityContact) {
+                return false
+            }
+
+            if (event.isStarredOrPriorityContact || event.importance >= 4 || event.notificationPriority >= 1) {
+                return true
+            }
+
+            return event.category == Notification.CATEGORY_MESSAGE || event.isMessagingStyle
+        }
+
+        /**
+         * Determines whether the current active event or telecom call state should break through
+         * fullscreen game suppression, while leaving ambient states (`IDLE`, `MASCOT`, `MUSIC`, `BATTERY`,
+         * ended calls, and standard/low-priority alerts) hidden.
+         */
+        fun shouldBreakThroughGameMode(
+            activeEvent: IslandEvent?,
+            telecomCallState: Int = Call.STATE_DISCONNECTED,
+            hasIncomingWaitingCall: Boolean = false,
+            allowCallsInGames: Boolean = true,
+            allowPriorityMessagesInGames: Boolean = true,
+        ): Boolean {
+            if (allowCallsInGames) {
+                if (activeEvent is IslandEvent.IncomingCallRinging ||
+                    activeEvent is IslandEvent.CallConnected ||
+                    hasIncomingWaitingCall ||
+                    telecomCallState == Call.STATE_RINGING ||
+                    telecomCallState == Call.STATE_DIALING ||
+                    telecomCallState == Call.STATE_CONNECTING ||
+                    telecomCallState == Call.STATE_ACTIVE
+                ) {
+                    return true
+                }
+            }
+
+            if (allowPriorityMessagesInGames &&
+                activeEvent is IslandEvent.NotificationPosted &&
+                isPriorityNotificationForGameBreakthrough(activeEvent)
+            ) {
+                return true
+            }
+
+            return false
+        }
+
         /**
          * Returns true for transient OS surfaces (SystemUI volume/shade/alerts, IME keyboards,
          * Nothing GameMode HUD overlay, permission dialogs) so foreground changes never break
@@ -165,5 +245,32 @@ class GameModeDetector(
     ): Boolean {
         if (!autoHideInGames) return false
         return isGame(foregroundPackage, orientation, isSystemBarsHidden)
+    }
+
+    /**
+     * Resolves effective overlay suppression during fullscreen games while allowing configured
+     * calls and priority notifications to break through cleanly.
+     */
+    fun resolveShouldHideOverlay(
+        autoHideInGames: Boolean,
+        foregroundPackage: String?,
+        orientation: Int = Configuration.ORIENTATION_PORTRAIT,
+        isSystemBarsHidden: Boolean = false,
+        activeEvent: IslandEvent? = null,
+        telecomCallState: Int = Call.STATE_DISCONNECTED,
+        hasIncomingWaitingCall: Boolean = false,
+        allowCallsInGames: Boolean = true,
+        allowPriorityMessagesInGames: Boolean = true,
+    ): Boolean {
+        if (!shouldHideOverlay(autoHideInGames, foregroundPackage, orientation, isSystemBarsHidden)) {
+            return false
+        }
+        return !shouldBreakThroughGameMode(
+            activeEvent = activeEvent,
+            telecomCallState = telecomCallState,
+            hasIncomingWaitingCall = hasIncomingWaitingCall,
+            allowCallsInGames = allowCallsInGames,
+            allowPriorityMessagesInGames = allowPriorityMessagesInGames,
+        )
     }
 }

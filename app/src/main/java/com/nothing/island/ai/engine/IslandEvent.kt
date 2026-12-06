@@ -214,7 +214,11 @@ sealed interface IslandEvent {
         val isIndeterminate: Boolean = false,
         val hasProgress: Boolean = false,
         val progressState: DownloadProgressState = DownloadProgressState.NONE,
-        val extractedOtpCode: String? = null
+        val extractedOtpCode: String? = null,
+        val importance: Int = 3,
+        val notificationPriority: Int = 0,
+        val isMessagingStyle: Boolean = false,
+        val isStarredOrPriorityContact: Boolean = false,
     ) : IslandEvent
 
     data class NotificationDismissed(

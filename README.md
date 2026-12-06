@@ -57,8 +57,8 @@ Dot Island turns the camera punch-hole on Android 10+ devices into a responsive,
   Keep the signature **Matrix Dot Cat** (default) or equip 11 minimalist Chibi Anime characters (**Kitsune Shrine Spirit**, **Neko Café Chibi**, **Cyber Netrunner Chibi**, **Mecha Pilot Chibi**, **Magical Star Girl**, **Samurai Ronin Chibi**, **Shinobi Shadow Chibi**, **Alchemist Witch Chibi**, **Oni Horned Chibi**, **Space Astronaut Chibi**, **Lo-Fi Study Chibi**) rendered in crisp AMOLED Compose `Canvas` with `- -` blink, `^ ^` music, `> <` charging, and `!` call reactions without blocking status icons or touch targets.
 - **100% Offline, Zero-Internet Privacy**  
   Notifications, media metadata, call states, Bluetooth battery readouts, and preferences stay strictly in memory and local Jetpack DataStore. No analytics SDKs, no cloud sync, and **no `android.permission.INTERNET`**.
-- **Smart Game-Mode Auto-Hide & Charging Telemetry**  
-  Automatically hides the overlay during `CATEGORY_GAME` or fullscreen landscape gaming, and surfaces live charging wattage/voltage/temperature telemetry cards.
+- **Smart Game-Mode Auto-Hide with Priority Breakthrough & Charging Telemetry**  
+  Hides ambient music, battery, mascot, and low-priority/promotional alerts during `CATEGORY_GAME` or fullscreen landscape apps while breaking through for incoming/ongoing calls (telephony & VoIP) and priority messages, alarms, or OTPs (configurable in Settings), then re-hides automatically once dismissed. Includes live charging wattage/voltage/temperature telemetry cards.
 
 ---
 
@@ -83,7 +83,7 @@ adb shell pm grant com.nothing.island.ai android.permission.WRITE_SECURE_SETTING
 ## Tech Stack & Verification
 
 - **Stack:** Kotlin, Jetpack Compose (`BOM 2024.12.01`), Material 3, AMOLED dot-matrix design tokens (`#000000` / `#111111` / `#FFFFFF` / `#D71921`), `minSdk 29` (Android 10+), `targetSdk 36`.
-- **Tests:** **438** JVM unit tests passed (`.\gradlew.bat testDebugUnitTest` / `./gradlew testDebugUnitTest`) + signed release build verification (`.\gradlew.bat assembleRelease`).
+- **Tests:** **442** JVM unit tests passed (`.\gradlew.bat testDebugUnitTest` / `./gradlew testDebugUnitTest`) + signed release build verification (`.\gradlew.bat assembleRelease`).
 - **Verify Zero-Internet Manifest:**
   ```powershell
   apkanalyzer manifest permissions app\build\outputs\apk\release\app-release.apk

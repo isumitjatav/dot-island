@@ -6,6 +6,11 @@ import android.os.Build
 import android.os.PowerManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -376,10 +381,10 @@ fun SettingsScreen(
                     }
                 )
 
-                // Auto-Hide in Games
+                // Hide in Fullscreen Games + Priority Breakthrough Controls
                 SettingToggleRow(
-                    title = "Auto-Hide in Fullscreen Games",
-                    subtitle = "Temporarily hides Dot Island when gaming or viewing fullscreen media to avoid obstructing controls.",
+                    title = "Hide in Fullscreen Games",
+                    subtitle = "Hides ambient music, battery, and idle pills during games or landscape fullscreen apps.",
                     checked = prefs.autoHideInGames,
                     onCheckedChange = { isChecked ->
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -388,6 +393,45 @@ fun SettingsScreen(
                         }
                     }
                 )
+
+                AnimatedVisibility(
+                    visible = prefs.autoHideInGames,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(NothingElevatedSurface)
+                            .border(1.dp, NothingDivider, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        SettingToggleRow(
+                            title = "Allow Calls in Games",
+                            subtitle = "Incoming, active, and VoIP calls break through game auto-hide.",
+                            checked = prefs.allowCallsInGames,
+                            onCheckedChange = { isChecked ->
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                coroutineScope.launch {
+                                    preferencesRepository.updateAllowCallsInGames(isChecked)
+                                }
+                            }
+                        )
+                        SettingToggleRow(
+                            title = "Allow Priority Messages in Games",
+                            subtitle = "High-priority chats, starred contacts, alarms, and OTP alerts break through game mode.",
+                            checked = prefs.allowPriorityMessagesInGames,
+                            onCheckedChange = { isChecked ->
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                coroutineScope.launch {
+                                    preferencesRepository.updateAllowPriorityMessagesInGames(isChecked)
+                                }
+                            }
+                        )
+                    }
+                }
 
                 // Haptic Feedback
                 SettingToggleRow(

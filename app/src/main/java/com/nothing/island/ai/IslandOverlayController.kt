@@ -1056,7 +1056,11 @@ class IslandOverlayController private constructor(private val appContext: Contex
                         if (track.isPlaying) {
                             previousTrackKey = trackKey
                         }
-                        if (isNewTrack && musicPrefs.isAutoExpandEnabled && repository.state.value.mode == IslandMode.COLLAPSED) {
+                        if (isNewTrack &&
+                            musicPrefs.isAutoExpandEnabled &&
+                            repository.state.value.mode == IslandMode.COLLAPSED &&
+                            !computeShouldHideForGameMode()
+                        ) {
                             Log.d(TAG, "Auto-expanding music for new track: ${track.trackTitle}")
                             expandMusic() // schedules its own auto-collapse
                         }
@@ -1073,10 +1077,10 @@ class IslandOverlayController private constructor(private val appContext: Contex
                         }
                 }
 
-                // Game mode auto-hide preference observer
+                // Game mode auto-hide & breakthrough preference observer
                 scope.launch {
                     preferencesRepository.livePreferences
-                        .map { it.autoHideInGames }
+                        .map { Triple(it.autoHideInGames, it.allowCallsInGames, it.allowPriorityMessagesInGames) }
                         .distinctUntilChanged()
                         .collect {
                             evaluateGameMode()
@@ -1475,7 +1479,11 @@ class IslandOverlayController private constructor(private val appContext: Contex
                         if (track.isPlaying) {
                             previousTrackKey = trackKey
                         }
-                        if (isNewTrack && musicPrefs.isAutoExpandEnabled && repository.state.value.mode == IslandMode.COLLAPSED) {
+                        if (isNewTrack &&
+                            musicPrefs.isAutoExpandEnabled &&
+                            repository.state.value.mode == IslandMode.COLLAPSED &&
+                            !computeShouldHideForGameMode()
+                        ) {
                             Log.d(TAG, "Auto-expanding music for new track: ${track.trackTitle}")
                             expandMusic() // schedules its own auto-collapse
                         }
@@ -1492,10 +1500,10 @@ class IslandOverlayController private constructor(private val appContext: Contex
                         }
                 }
 
-                // Game mode auto-hide preference observer
+                // Game mode auto-hide & breakthrough preference observer
                 scope.launch {
                     preferencesRepository.livePreferences
-                        .map { it.autoHideInGames }
+                        .map { Triple(it.autoHideInGames, it.allowCallsInGames, it.allowPriorityMessagesInGames) }
                         .distinctUntilChanged()
                         .collect {
                             evaluateGameMode()
@@ -1891,7 +1899,12 @@ class IslandOverlayController private constructor(private val appContext: Contex
                         stateManager.onNotificationArrived(event.timestamp)
                     }
                     val prefs = preferencesRepository.liveNotificationPreferences.value
+                    val mainPrefs = preferencesRepository.livePreferences.value
                     val current = repository.state.value
+
+                    if (computeShouldHideForGameMode(current, mainPrefs, CallController.telecomState.value)) {
+                        return@collect
+                    }
 
                     val outcome = NotificationAutoExpansionPolicy.evaluateExpansion(
                         event = event,
@@ -1951,7 +1964,12 @@ class IslandOverlayController private constructor(private val appContext: Contex
                 }
                 .collect { (event, presentationId) ->
                     val prefs = preferencesRepository.liveBatteryPreferences.value
+                    val mainPrefs = preferencesRepository.livePreferences.value
                     val current = repository.state.value
+
+                    if (computeShouldHideForGameMode(current, mainPrefs, CallController.telecomState.value)) {
+                        return@collect
+                    }
 
                     val outcome = BatteryAutoExpansionPolicy.evaluateExpansion(
                         event = event,
@@ -2200,6 +2218,14 @@ class IslandOverlayController private constructor(private val appContext: Contex
             CutoutDetector.dpToPx(prefs.topMarginDp, ctx)
         }
 
+        val nextGameHidden = computeShouldHideForGameMode(state, prefs, CallController.telecomState.value)
+        if (isHiddenByGameMode != nextGameHidden) {
+            isHiddenByGameMode = nextGameHidden
+            if (nextGameHidden && state.mode == IslandMode.EXPANDED) {
+                repository.collapse()
+            }
+        }
+
         val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 if (isAccessibilityMode) WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS else WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -2288,17 +2314,27 @@ class IslandOverlayController private constructor(private val appContext: Contex
         evaluateGameMode()
     }
 
+    private fun computeShouldHideForGameMode(
+        state: IslandMasterState = repository.state.value,
+        prefs: IslandPreferences = preferencesRepository.livePreferences.value,
+        telecomState: com.nothing.island.ai.telephony.InCallTelecomState = CallController.telecomState.value,
+    ): Boolean = gameModeDetector.resolveShouldHideOverlay(
+        autoHideInGames = prefs.autoHideInGames,
+        foregroundPackage = currentForegroundPackage,
+        orientation = currentOrientation,
+        activeEvent = state.activeEvent,
+        telecomCallState = telecomState.callState,
+        hasIncomingWaitingCall = telecomState.hasIncomingWaitingCall,
+        allowCallsInGames = prefs.allowCallsInGames,
+        allowPriorityMessagesInGames = prefs.allowPriorityMessagesInGames,
+    )
+
     /**
      * Evaluates game mode state and updates overlay visibility accordingly.
      */
     fun evaluateGameMode() {
         mainHandler.post {
-            val autoHide = preferencesRepository.livePreferences.value.autoHideInGames
-            val shouldHide = gameModeDetector.shouldHideOverlay(
-                autoHideInGames = autoHide,
-                foregroundPackage = currentForegroundPackage,
-                orientation = currentOrientation
-            )
+            val shouldHide = computeShouldHideForGameMode()
             setGameModeHidden(shouldHide)
         }
     }

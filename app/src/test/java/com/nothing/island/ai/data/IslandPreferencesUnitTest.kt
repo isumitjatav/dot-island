@@ -432,4 +432,28 @@ class IslandPreferencesUnitTest {
         testScheduler.advanceUntilIdle()
         assertEquals("KITSUNE_SHRINE", repository.preferencesFlow.first().mascotSpriteName)
     }
+
+    @Test
+    fun testGameBreakthroughPreferencesDefaultAndPersist() = testScope.runTest {
+        val initial = repository.preferencesFlow.first()
+        assertTrue(initial.autoHideInGames)
+        assertTrue(initial.allowCallsInGames)
+        assertTrue(initial.allowPriorityMessagesInGames)
+
+        repository.updateAllowCallsInGames(false)
+        repository.updateAllowPriorityMessagesInGames(false)
+        testScheduler.advanceUntilIdle()
+
+        val updated = repository.preferencesFlow.first()
+        assertFalse(updated.allowCallsInGames)
+        assertFalse(updated.allowPriorityMessagesInGames)
+
+        repository.updateAllowCallsInGames(true)
+        repository.updateAllowPriorityMessagesInGames(true)
+        testScheduler.advanceUntilIdle()
+
+        val restored = repository.preferencesFlow.first()
+        assertTrue(restored.allowCallsInGames)
+        assertTrue(restored.allowPriorityMessagesInGames)
+    }
 }

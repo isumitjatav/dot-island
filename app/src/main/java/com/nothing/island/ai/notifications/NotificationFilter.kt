@@ -1,6 +1,8 @@
 package com.nothing.island.ai.notifications
 
 import android.app.Notification
+import android.app.NotificationManager
+import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import android.content.Context
@@ -36,6 +38,8 @@ data class RawNotificationData(
     val hasProgress: Boolean = false,
     val progressState: DownloadProgressState = DownloadProgressState.NONE,
     val channelId: String? = null,
+    val isMessagingStyle: Boolean = false,
+    val isStarredOrPriorityContact: Boolean = false,
 )
 
 /**
@@ -285,7 +289,11 @@ class NotificationFilter(
             isIndeterminate = raw.isIndeterminate,
             hasProgress = raw.hasProgress,
             progressState = raw.progressState,
-            extractedOtpCode = extractedOtp
+            extractedOtpCode = extractedOtp,
+            importance = raw.importance,
+            notificationPriority = raw.priority,
+            isMessagingStyle = raw.isMessagingStyle,
+            isStarredOrPriorityContact = raw.isStarredOrPriorityContact,
         )
     }
 
@@ -295,9 +303,10 @@ class NotificationFilter(
     fun filter(
         sbn: StatusBarNotification,
         preferences: NotificationPreferences,
-        isKeyguardLocked: Boolean = false
+        isKeyguardLocked: Boolean = false,
+        ranking: NotificationListenerService.Ranking? = null,
     ): IslandEvent.NotificationPosted? {
-        val raw = extractRawData(sbn)
+        val raw = extractRawData(sbn, ranking)
         return filter(raw, preferences, isKeyguardLocked)
     }
 
@@ -326,8 +335,10 @@ class NotificationFilter(
         activeGroupChildren.clear()
     }
 
+    @Suppress("DEPRECATION")
     internal fun extractRawData(
-        sbn: StatusBarNotification
+        sbn: StatusBarNotification,
+        ranking: NotificationListenerService.Ranking? = null,
     ): RawNotificationData {
         val notification = sbn.notification
         val extras = notification.extras
@@ -346,13 +357,41 @@ class NotificationFilter(
 
         val isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
 
-        // Determine importance from priority
-        var importance = 3 // IMPORTANCE_DEFAULT
-        if (notification.priority <= Notification.PRIORITY_MIN) {
-            importance = 1
-        } else if (notification.priority <= Notification.PRIORITY_LOW) {
-            importance = 2
+        // Determine effective importance from NotificationChannel Ranking (when available) or priority
+        val priorityDerivedImportance = when {
+            notification.priority <= Notification.PRIORITY_MIN -> NotificationManager.IMPORTANCE_MIN
+            notification.priority <= Notification.PRIORITY_LOW -> NotificationManager.IMPORTANCE_LOW
+            notification.priority >= Notification.PRIORITY_HIGH -> NotificationManager.IMPORTANCE_HIGH
+            else -> NotificationManager.IMPORTANCE_DEFAULT
         }
+        val rankingImportance = if (ranking != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+            runCatching { ranking.importance }.getOrDefault(NotificationManager.IMPORTANCE_UNSPECIFIED)
+        } else {
+            NotificationManager.IMPORTANCE_UNSPECIFIED
+        }
+        val importance = if (rankingImportance != NotificationManager.IMPORTANCE_UNSPECIFIED &&
+            rankingImportance != NotificationManager.IMPORTANCE_NONE
+        ) {
+            maxOf(rankingImportance, priorityDerivedImportance)
+        } else {
+            priorityDerivedImportance
+        }
+
+        val templateName = extras?.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        val isMessagingStyle = templateName.contains("MessagingStyle", ignoreCase = true) ||
+            extras?.containsKey(Notification.EXTRA_MESSAGES) == true
+
+        val isImportantConversation = if (ranking != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            runCatching { ranking.channel?.isImportantConversation == true }.getOrDefault(false)
+        } else {
+            false
+        }
+        val canBypassDnd = if (ranking != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            runCatching { ranking.channel?.canBypassDnd() == true }.getOrDefault(false)
+        } else {
+            false
+        }
+        val isStarredOrPriorityContact = canBypassDnd || isImportantConversation
 
         // Check media style
         val hasMediaStyle = extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true ||
@@ -405,6 +444,8 @@ class NotificationFilter(
             hasProgress = hasProgress,
             progressState = progressState,
             channelId = channelId,
+            isMessagingStyle = isMessagingStyle,
+            isStarredOrPriorityContact = isStarredOrPriorityContact,
         )
     }
 

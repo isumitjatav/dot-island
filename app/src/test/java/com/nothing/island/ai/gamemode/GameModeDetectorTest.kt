@@ -1,7 +1,11 @@
 package com.nothing.island.ai.gamemode
 
+import android.app.Notification
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
+import android.telecom.Call
+import com.nothing.island.ai.engine.DownloadProgressState
+import com.nothing.island.ai.engine.IslandEvent
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -199,5 +203,253 @@ class GameModeDetectorTest {
         assertTrue(detector.isGame("com.tencent.ig", Configuration.ORIENTATION_PORTRAIT))
         assertTrue(detector.isGame("com.dts.freefireth", Configuration.ORIENTATION_PORTRAIT))
         assertTrue(detector.isGame("com.activision.callofduty.shooter", Configuration.ORIENTATION_PORTRAIT))
+    }
+
+    // =========================================================================
+    // 5. FULLSCREEN / GAME BREAKTHROUGH & RE-HIDE POLICY
+    // =========================================================================
+
+    @Test
+    fun testGameMode_keepsAmbientAndPromotionalStatesHidden() {
+        val ambientEvents: List<IslandEvent?> = listOf(
+            null, // IDLE / Mascot
+            IslandEvent.MediaPlaybackChanged(
+                id = "m1",
+                packageName = "com.spotify.music",
+                trackTitle = "Song",
+                artistName = "Artist",
+                isPlaying = true,
+            ),
+            IslandEvent.ChargingConnected(
+                id = "c1",
+                batteryLevel = 65,
+                chargeType = "WARP",
+                isFastCharging = true,
+            ),
+            IslandEvent.BatteryStateChanged(
+                id = "b1",
+                batteryLevel = 80,
+                isCharging = true,
+            ),
+            IslandEvent.NotificationPosted(
+                id = "promo1",
+                packageName = "com.shopping.app",
+                title = "50% Off Flash Sale",
+                text = "Tap to shop now",
+                category = Notification.CATEGORY_PROMO,
+                importance = 4,
+                notificationPriority = 1,
+            ),
+            IslandEvent.NotificationPosted(
+                id = "low1",
+                packageName = "com.whatsapp",
+                title = "Muted group",
+                text = "New photo",
+                category = Notification.CATEGORY_MESSAGE,
+                importance = 2, // IMPORTANCE_LOW
+                notificationPriority = -1,
+            ),
+            IslandEvent.NotificationPosted(
+                id = "prog1",
+                packageName = "com.android.chrome",
+                title = "Downloading file.zip",
+                text = "45%",
+                category = Notification.CATEGORY_PROGRESS,
+                hasProgress = true,
+                progress = 45,
+                maxProgress = 100,
+                progressState = DownloadProgressState.DOWNLOADING,
+                importance = 4,
+            ),
+        )
+
+        ambientEvents.forEach { event ->
+            assertTrue(
+                "Ambient/promo event ${event?.id} must stay hidden in BGMI fullscreen game",
+                detector.resolveShouldHideOverlay(
+                    autoHideInGames = true,
+                    foregroundPackage = "com.pubg.imobile",
+                    orientation = Configuration.ORIENTATION_LANDSCAPE,
+                    activeEvent = event,
+                    allowCallsInGames = true,
+                    allowPriorityMessagesInGames = true,
+                )
+            )
+        }
+    }
+
+    @Test
+    fun testGameMode_callsBreakThrough_andReHideWhenCallEnds() {
+        val ringing = IslandEvent.IncomingCallRinging(
+            id = "call_1",
+            callId = "call_1",
+            callerDisplayName = "Mom",
+        )
+        assertFalse(
+            "Incoming ringing call must break through fullscreen game",
+            detector.resolveShouldHideOverlay(
+                autoHideInGames = true,
+                foregroundPackage = "com.pubg.imobile",
+                orientation = Configuration.ORIENTATION_LANDSCAPE,
+                activeEvent = ringing,
+                allowCallsInGames = true,
+            )
+        )
+
+        val connected = IslandEvent.CallConnected(
+            id = "call_1_conn",
+            callId = "call_1",
+            callerDisplayName = "Mom",
+            durationSeconds = 12L,
+        )
+        assertFalse(
+            "Ongoing call must stay visible in fullscreen game",
+            detector.resolveShouldHideOverlay(
+                autoHideInGames = true,
+                foregroundPackage = "com.pubg.imobile",
+                orientation = Configuration.ORIENTATION_LANDSCAPE,
+                activeEvent = connected,
+                allowCallsInGames = true,
+            )
+        )
+
+        assertFalse(
+            "Telecom active/waiting call must break through even before event sync",
+            detector.resolveShouldHideOverlay(
+                autoHideInGames = true,
+                foregroundPackage = "com.pubg.imobile",
+                orientation = Configuration.ORIENTATION_LANDSCAPE,
+                activeEvent = null,
+                telecomCallState = Call.STATE_RINGING,
+                hasIncomingWaitingCall = true,
+                allowCallsInGames = true,
+            )
+        )
+
+        // Call ends -> immediately re-engage fullscreen game suppression (no lingering CallEnded or music pill)
+        val ended = IslandEvent.CallEnded(id = "call_1_end", callId = "call_1")
+        assertTrue(
+            "Ended call must immediately re-hide overlay in fullscreen game",
+            detector.resolveShouldHideOverlay(
+                autoHideInGames = true,
+                foregroundPackage = "com.pubg.imobile",
+                orientation = Configuration.ORIENTATION_LANDSCAPE,
+                activeEvent = ended,
+                telecomCallState = Call.STATE_DISCONNECTED,
+                allowCallsInGames = true,
+            )
+        )
+
+        val fallbackMusic = IslandEvent.MediaPlaybackChanged(
+            id = "m_resume",
+            packageName = "com.spotify.music",
+            trackTitle = "Track",
+            artistName = "Artist",
+            isPlaying = true,
+        )
+        assertTrue(
+            "Music fallback after call end must stay hidden in fullscreen game",
+            detector.resolveShouldHideOverlay(
+                autoHideInGames = true,
+                foregroundPackage = "com.pubg.imobile",
+                orientation = Configuration.ORIENTATION_LANDSCAPE,
+                activeEvent = fallbackMusic,
+                allowCallsInGames = true,
+            )
+        )
+
+        // Toggle off "Allow Calls in Games" -> call stays hidden
+        assertTrue(
+            "Call must stay hidden in game when allowCallsInGames = false",
+            detector.resolveShouldHideOverlay(
+                autoHideInGames = true,
+                foregroundPackage = "com.pubg.imobile",
+                orientation = Configuration.ORIENTATION_LANDSCAPE,
+                activeEvent = ringing,
+                allowCallsInGames = false,
+            )
+        )
+    }
+
+    @Test
+    fun testGameMode_priorityMessagesAndCriticalAlertsBreakThrough_whenEnabledOnly() {
+        val whatsappHighMsg = IslandEvent.NotificationPosted(
+            id = "wa_1",
+            packageName = "com.whatsapp",
+            title = "Alex",
+            text = "Hop on now",
+            category = Notification.CATEGORY_MESSAGE,
+            importance = 4, // IMPORTANCE_HIGH
+            notificationPriority = 1, // PRIORITY_HIGH
+            isMessagingStyle = true,
+        )
+        val messagingStyleDefault = IslandEvent.NotificationPosted(
+            id = "ig_dm",
+            packageName = "com.instagram.android",
+            title = "Sam",
+            text = "Sent you a message",
+            category = null,
+            importance = 3,
+            isMessagingStyle = true,
+        )
+        val starredContact = IslandEvent.NotificationPosted(
+            id = "starred_1",
+            packageName = "org.telegram.messenger",
+            title = "Mom",
+            text = "Call me",
+            importance = 3,
+            isStarredOrPriorityContact = true,
+        )
+        val alarmAlert = IslandEvent.NotificationPosted(
+            id = "alarm_1",
+            packageName = "com.google.android.deskclock",
+            title = "Alarm",
+            text = "06:30 AM",
+            category = Notification.CATEGORY_ALARM,
+            importance = 4,
+        )
+        val otpAlert = IslandEvent.NotificationPosted(
+            id = "otp_1",
+            packageName = "com.google.android.apps.messaging",
+            title = "Bank",
+            text = "Your OTP is 492811",
+            extractedOtpCode = "492811",
+            importance = 3,
+        )
+
+        listOf(whatsappHighMsg, messagingStyleDefault, starredContact, alarmAlert, otpAlert).forEach { msg ->
+            assertFalse(
+                "Priority alert ${msg.id} must break through when allowPriorityMessagesInGames = true",
+                detector.resolveShouldHideOverlay(
+                    autoHideInGames = true,
+                    foregroundPackage = "com.tencent.ig",
+                    orientation = Configuration.ORIENTATION_LANDSCAPE,
+                    activeEvent = msg,
+                    allowPriorityMessagesInGames = true,
+                )
+            )
+            assertTrue(
+                "Priority alert ${msg.id} must stay hidden when allowPriorityMessagesInGames = false",
+                detector.resolveShouldHideOverlay(
+                    autoHideInGames = true,
+                    foregroundPackage = "com.tencent.ig",
+                    orientation = Configuration.ORIENTATION_LANDSCAPE,
+                    activeEvent = msg,
+                    allowPriorityMessagesInGames = false,
+                )
+            )
+        }
+
+        // Message expires/dismisses -> returns to IDLE -> hides immediately
+        assertTrue(
+            "Overlay must immediately re-hide once priority message dismisses",
+            detector.resolveShouldHideOverlay(
+                autoHideInGames = true,
+                foregroundPackage = "com.tencent.ig",
+                orientation = Configuration.ORIENTATION_LANDSCAPE,
+                activeEvent = null,
+                allowPriorityMessagesInGames = true,
+            )
+        )
     }
 }

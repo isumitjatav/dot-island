@@ -1937,7 +1937,7 @@
             <span class="card-pill">04 • GAMING</span>
           </div>
           <h3>Smart Game-Mode Auto-Hide</h3>
-          <p>Detects <code>CATEGORY_GAME</code> or landscape fullscreen automatically so HUD buttons stay touchable.</p>
+          <p>Hides ambient pills during <code>CATEGORY_GAME</code> or fullscreen landscape apps while breaking through for calls and priority messages, then auto-hides again.</p>
           <div class="mini-demo game-demo-row">
             <span style="font-family:var(--mono);font-size:0.72rem;" id="gameStateText">ISLAND HIDDEN IN GAME</span>
             <button class="toggle-pill" id="gameToggle" data-on="true" aria-label="Toggle Game-Mode Auto-Hide demo">
@@ -1953,7 +1953,7 @@
             <a href="privacy.html" class="arrow-lift" aria-label="Read Privacy Policy">↗</a>
           </div>
           <h3>100% On-Device, No INTERNET Permission</h3>
-          <p><code>android.permission.INTERNET</code> is omitted from the release manifest — zero network trackers, zero analytics, and 438 passing unit tests. <a href="privacy.html" style="color:#fff;text-decoration:underline;">Read policy</a>.</p>
+          <p><code>android.permission.INTERNET</code> is omitted from the release manifest — zero network trackers, zero analytics, and 442 passing unit tests. <a href="privacy.html" style="color:#fff;text-decoration:underline;">Read policy</a>.</p>
         </article>
       </div>
     </section>
@@ -2197,7 +2197,7 @@
       const alertsFooterLabel = document.getElementById("alertsFooterLabel");
       const sampleAlerts = [
         { id: "a1", app: "WHATSAPP", badge: "W", title: "Aarav", body: "Dot Island v1.3.1 feels super snappy!", time: "NOW" },
-        { id: "a2", app: "GITHUB", badge: "G", title: "v1.3.1 Checks", body: "438 unit tests passed • No INTERNET", time: "1m ago" }
+        { id: "a2", app: "GITHUB", badge: "G", title: "v1.3.1 Checks", body: "442 unit tests passed • No INTERNET", time: "1m ago" }
       ];
       let alertsState = sampleAlerts.map(a => Object.assign({}, a));
       let focusedAlertId = null;

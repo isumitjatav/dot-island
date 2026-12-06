@@ -69,6 +69,8 @@ data class IslandPreferences(
     val pillBackgroundColorHex: Long = 0xFF000000L,
     val isCameraCutoutEnabled: Boolean = false,
     val autoHideInGames: Boolean = true,
+    val allowCallsInGames: Boolean = true,
+    val allowPriorityMessagesInGames: Boolean = true,
     val expandedOffsetX: Float = 0f,
     val expandedOffsetY: Float = 0f,
     val expandedNotchWidth: Float = 38f,
@@ -112,6 +114,8 @@ class IslandPreferencesRepository internal constructor(
             pillBackgroundColorHex = 0xFF000000L,
             isCameraCutoutEnabled = false,
             autoHideInGames = true,
+            allowCallsInGames = true,
+            allowPriorityMessagesInGames = true,
             expandedOffsetX = 0f,
             expandedOffsetY = 0f,
             expandedNotchWidth = 38f,
@@ -178,6 +182,8 @@ class IslandPreferencesRepository internal constructor(
         val CALL_AUTO_EXPAND = booleanPreferencesKey("call_auto_expand")
         val CAMERA_CUTOUT_ENABLED = booleanPreferencesKey("camera_cutout_enabled")
         val AUTO_HIDE_IN_GAMES = booleanPreferencesKey("auto_hide_in_games")
+        val ALLOW_CALLS_IN_GAMES = booleanPreferencesKey("allow_calls_in_games")
+        val ALLOW_PRIORITY_MESSAGES_IN_GAMES = booleanPreferencesKey("allow_priority_messages_in_games")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val EXPANDED_OFFSET_X = floatPreferencesKey("expanded_offset_x")
         val EXPANDED_OFFSET_Y = floatPreferencesKey("expanded_offset_y")
@@ -523,6 +529,9 @@ class IslandPreferencesRepository internal constructor(
             pillBackgroundColorHex = safePillBg,
             isCameraCutoutEnabled = preferences[PreferencesKeys.CAMERA_CUTOUT_ENABLED] ?: HARDWARE_DEFAULTS.isCameraCutoutEnabled,
             autoHideInGames = preferences[PreferencesKeys.AUTO_HIDE_IN_GAMES] ?: HARDWARE_DEFAULTS.autoHideInGames,
+            allowCallsInGames = preferences[PreferencesKeys.ALLOW_CALLS_IN_GAMES] ?: HARDWARE_DEFAULTS.allowCallsInGames,
+            allowPriorityMessagesInGames = preferences[PreferencesKeys.ALLOW_PRIORITY_MESSAGES_IN_GAMES]
+                ?: HARDWARE_DEFAULTS.allowPriorityMessagesInGames,
             expandedOffsetX = preferences[PreferencesKeys.EXPANDED_OFFSET_X] ?: HARDWARE_DEFAULTS.expandedOffsetX,
             expandedOffsetY = preferences[PreferencesKeys.EXPANDED_OFFSET_Y] ?: HARDWARE_DEFAULTS.expandedOffsetY,
             expandedNotchWidth = preferences[PreferencesKeys.EXPANDED_NOTCH_WIDTH] ?: HARDWARE_DEFAULTS.expandedNotchWidth,
@@ -541,6 +550,28 @@ class IslandPreferencesRepository internal constructor(
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to persist autoHideInGames preference", e)
+        }
+    }
+
+    suspend fun updateAllowCallsInGames(enabled: Boolean) {
+        _livePreferences.value = _livePreferences.value.copy(allowCallsInGames = enabled)
+        try {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.ALLOW_CALLS_IN_GAMES] = enabled
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to persist allowCallsInGames preference", e)
+        }
+    }
+
+    suspend fun updateAllowPriorityMessagesInGames(enabled: Boolean) {
+        _livePreferences.value = _livePreferences.value.copy(allowPriorityMessagesInGames = enabled)
+        try {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.ALLOW_PRIORITY_MESSAGES_IN_GAMES] = enabled
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to persist allowPriorityMessagesInGames preference", e)
         }
     }
 
