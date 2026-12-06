@@ -1,0 +1,3 @@
+- Game Mode Priority Breakthrough: calls (telephony & VoIP) and priority messages, alarms, or OTP alerts break through fullscreen games and auto-hide cleanly once ended
+- Added "Allow Calls in Games" and "Allow Priority Messages in Games" toggles in Settings
+- Waterdrop / Teardrop display support, Expanded Card U-Notch toggle, and Matrix Dot Cat + 11 Chibi Anime companions

@@ -585,7 +585,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Dot Island v1.3.1",
+                        text = "Dot Island v1.3.2",
                         color = NothingPrimaryText,
                         fontSize = 14.sp,
                         fontFamily = FontFamily.Monospace,
