@@ -90,11 +90,17 @@ fun NothingSwitch(
     val offsetDp = maxTravel * safeKnobPosition + 2.dp
     val rawStretch = 1f + kotlin.math.abs(safeKnobPosition - (if (checked) 1f else 0f)) * 0.32f
     val safeStretch = if (rawStretch.isNaN() || rawStretch.isInfinite()) 1f else rawStretch.coerceIn(1f, 1.35f)
+    val switchInteractionSource = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
             .width(44.dp)
             .height(24.dp)
+            .pressScale(
+                interactionSource = switchInteractionSource,
+                enabled = enabled,
+                pressedScale = 0.91f,
+            )
             .clip(RoundedCornerShape(NothingTokens.PillRadius))
             .background(trackColor)
             .border(
@@ -104,7 +110,7 @@ fun NothingSwitch(
             )
             .semantics { role = Role.Switch }
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = switchInteractionSource,
                 indication = null,
                 enabled = enabled
             ) {
@@ -141,11 +147,17 @@ fun NothingSwitchRow(
     badgeText: String? = null,
     isDestructive: Boolean = false
 ) {
+    val rowInteractionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .pressScale(
+                interactionSource = rowInteractionSource,
+                enabled = enabled,
+                pressedScale = 0.98f,
+            )
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = rowInteractionSource,
                 indication = null,
                 enabled = enabled
             ) {

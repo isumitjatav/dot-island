@@ -7,10 +7,13 @@ import android.os.PowerManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import com.nothing.island.ai.ui.components.NothingStepperSlider
+import com.nothing.island.ai.ui.components.tactileClickable
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -381,6 +384,83 @@ fun SettingsScreen(
                     }
                 )
 
+                AnimatedVisibility(
+                    visible = prefs.isCameraCutoutEnabled,
+                    enter = expandVertically(animationSpec = spring(dampingRatio = 0.78f, stiffness = 380f)) + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    val formattedNotchX = if (prefs.expandedOffsetX > 0f) {
+                        "+${prefs.expandedOffsetX.toInt()} DP"
+                    } else {
+                        "${prefs.expandedOffsetX.toInt()} DP"
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(NothingElevatedSurface)
+                            .border(1.dp, NothingDivider, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        NothingStepperSlider(
+                            value = prefs.expandedOffsetX,
+                            onValueChange = { nextOffset ->
+                                preferencesRepository.updateLiveCalibration(expandedOffsetX = nextOffset)
+                                coroutineScope.launch { preferencesRepository.persistCurrentCalibration() }
+                            },
+                            valueRange = -60f..60f,
+                            stepSize = 1f,
+                            label = "U-Notch Alignment (X)",
+                            formattedValue = formattedNotchX,
+                        )
+                        NothingStepperSlider(
+                            value = prefs.expandedNotchWidth,
+                            onValueChange = { nextWidth ->
+                                preferencesRepository.updateLiveCalibration(expandedNotchWidth = nextWidth)
+                                coroutineScope.launch { preferencesRepository.persistCurrentCalibration() }
+                            },
+                            valueRange = 24f..64f,
+                            stepSize = 1f,
+                            label = "U-Notch Width",
+                            formattedValue = "${prefs.expandedNotchWidth.toInt()} DP",
+                        )
+                        NothingStepperSlider(
+                            value = prefs.expandedNotchDepth,
+                            onValueChange = { nextDepth ->
+                                preferencesRepository.updateLiveCalibration(expandedNotchDepth = nextDepth)
+                                coroutineScope.launch { preferencesRepository.persistCurrentCalibration() }
+                            },
+                            valueRange = 16f..48f,
+                            stepSize = 1f,
+                            label = "U-Notch Depth",
+                            formattedValue = "${prefs.expandedNotchDepth.toInt()} DP",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(NothingPrimaryBackground)
+                                .border(1.dp, NothingDivider, RoundedCornerShape(8.dp))
+                                .tactileClickable(pressedScale = 0.96f, hapticFeedback = true) {
+                                    coroutineScope.launch {
+                                        preferencesRepository.resetExpandedCalibration()
+                                    }
+                                }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "↺ CENTER & RESET U-NOTCH",
+                                color = NothingPrimaryText,
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+
                 // Hide in Fullscreen Games + Priority Breakthrough Controls
                 SettingToggleRow(
                     title = "Hide in Fullscreen Games",
@@ -585,7 +665,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Dot Island v1.3.2",
+                        text = "Dot Island v1.3.3",
                         color = NothingPrimaryText,
                         fontSize = 14.sp,
                         fontFamily = FontFamily.Monospace,
@@ -648,8 +728,7 @@ private fun SettingToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            .tactileClickable(pressedScale = 0.985f, hapticFeedback = true) {
                 onCheckedChange(!checked)
             }
             .padding(vertical = 4.dp),

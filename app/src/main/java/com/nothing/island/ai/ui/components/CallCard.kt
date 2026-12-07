@@ -682,8 +682,7 @@ fun CallExpandedView(
                                     .clip(CircleShape)
                                     .background(controlSurface)
                                     .border(1.dp, controlBorder, CircleShape)
-                                    .clickable {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    .tactileClickable(pressedScale = 0.88f, hapticFeedback = true) {
                                         onExpandFullScreen()
                                     },
                                 contentAlignment = Alignment.Center
@@ -703,8 +702,7 @@ fun CallExpandedView(
                                 .clip(CircleShape)
                                 .background(controlSurface)
                                 .border(1.dp, controlBorder, CircleShape)
-                                .clickable {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                .tactileClickable(pressedScale = 0.88f, hapticFeedback = true) {
                                     if (onToggleControlsExpanded != null) {
                                         onToggleControlsExpanded()
                                     } else {
@@ -728,8 +726,7 @@ fun CallExpandedView(
                                 .height(36.dp)
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(answerGreen)
-                                .clickable {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                .tactileClickable(pressedScale = 0.92f, hapticFeedback = true) {
                                     onCallBack?.invoke(missedEvent?.phoneNumber, missedEvent?.callerDisplayName)
                                 }
                                 .padding(horizontal = 12.dp),
@@ -764,8 +761,7 @@ fun CallExpandedView(
                                     .clip(CircleShape)
                                     .background(controlSurface)
                                     .border(1.dp, controlBorder, CircleShape)
-                                    .clickable {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    .tactileClickable(pressedScale = 0.88f, hapticFeedback = true) {
                                         onDismissMissed()
                                     },
                                 contentAlignment = Alignment.Center
@@ -784,7 +780,7 @@ fun CallExpandedView(
                                 .requiredSize(42.dp)
                                 .clip(CircleShape)
                                 .background(declineRed)
-                                .clickable(onClick = onDecline),
+                                .tactileClickable(pressedScale = 0.88f, hapticFeedback = true, onClick = onDecline),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -800,7 +796,7 @@ fun CallExpandedView(
                                 .requiredSize(42.dp)
                                 .clip(CircleShape)
                                 .background(answerGreen)
-                                .clickable(onClick = onAnswer),
+                                .tactileClickable(pressedScale = 0.88f, hapticFeedback = true, onClick = onAnswer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -816,7 +812,7 @@ fun CallExpandedView(
                                 .requiredSize(42.dp)
                                 .clip(CircleShape)
                                 .background(declineRed)
-                                .clickable(onClick = onDecline),
+                                .tactileClickable(pressedScale = 0.88f, hapticFeedback = true, onClick = onDecline),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(

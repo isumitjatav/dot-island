@@ -83,7 +83,8 @@ object NotificationAutoExpansionPolicy {
         mode: IslandMode,
         expandedViewType: ExpandedViewType,
         preferences: NotificationPreferences,
-        isUserInteracting: Boolean
+        isUserInteracting: Boolean,
+        isAutoExpanded: Boolean = false,
     ): ExpansionOutcome {
         // --- Preference gates -------------------------------------------------
         if (!preferences.enabled) {
@@ -110,9 +111,11 @@ object NotificationAutoExpansionPolicy {
 
         // --- Respect an already-open Island -----------------------------------
         // If the user (or the music engine/call) already has the Island open, never yank them
-        // into the notification view. However, if the Island is in BATTERY charging view, an
-        // arriving message expands so the user reliably gets their messages while charging.
-        if (mode == IslandMode.EXPANDED && expandedViewType != ExpandedViewType.BATTERY) {
+        // into the notification view. Allow opening/refreshing only when in BATTERY view or
+        // when the current NOTIFICATION_FOCUSED card itself was auto-expanded (so a newer
+        // arriving alert cleanly resets the auto-collapse countdown).
+        val canReplaceAutoNotification = expandedViewType == ExpandedViewType.NOTIFICATION_FOCUSED && isAutoExpanded
+        if (mode == IslandMode.EXPANDED && expandedViewType != ExpandedViewType.BATTERY && !canReplaceAutoNotification) {
             return ExpansionOutcome.Skip(Reasons.ALREADY_EXPANDED)
         }
 

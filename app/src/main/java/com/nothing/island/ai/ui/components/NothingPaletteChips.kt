@@ -72,8 +72,11 @@ fun NothingPaletteChips(
                 label = "ChipBorder"
             )
 
+            val chipInteractionSource = remember { MutableInteractionSource() }
+
             Box(
                 modifier = Modifier
+                    .pressScale(chipInteractionSource, pressedScale = 0.92f)
                     .clip(RoundedCornerShape(NothingTokens.ControlRadius))
                     .background(NothingTokens.NothingSurfaceLow)
                     .border(
@@ -82,7 +85,7 @@ fun NothingPaletteChips(
                         shape = RoundedCornerShape(NothingTokens.ControlRadius)
                     )
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = chipInteractionSource,
                         indication = null
                     ) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -104,13 +107,15 @@ fun NothingPaletteChips(
 
                     if (onRemoveColor != null && colors.size > 1) {
                         Spacer(modifier = Modifier.width(8.dp))
+                        val removeInteractionSource = remember { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
                                 .size(18.dp)
+                                .pressScale(removeInteractionSource, pressedScale = 0.86f)
                                 .clip(CircleShape)
                                 .background(NothingTokens.NothingSurfaceMedium)
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = removeInteractionSource,
                                     indication = null
                                 ) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -132,14 +137,16 @@ fun NothingPaletteChips(
 
         // Add Color Button
         if (onAddColorClick != null) {
+            val addInteractionSource = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
+                    .pressScale(addInteractionSource, pressedScale = 0.92f)
                     .clip(RoundedCornerShape(NothingTokens.ControlRadius))
                     .background(NothingTokens.NothingSurfaceMedium)
                     .border(1.dp, NothingTokens.NothingBorderSubtle, RoundedCornerShape(NothingTokens.ControlRadius))
                     .semantics { role = Role.Button }
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = addInteractionSource,
                         indication = null
                     ) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

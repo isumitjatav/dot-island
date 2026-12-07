@@ -540,7 +540,7 @@ fun QuickToolsDrawer(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .background(NothingTokens.NothingSurfaceMedium)
-                        .clickable { onCollapse() }
+                        .tactileClickable(pressedScale = 0.90f, hapticFeedback = true) { onCollapse() }
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 ) {
                     Text(
@@ -587,7 +587,7 @@ fun QuickToolsDrawer(
                                 if (isEnabled) NothingPrimaryAccent else NothingTokens.NothingBorderSubtle,
                                 RoundedCornerShape(14.dp)
                             )
-                            .clickable { onToggleToolEnabled(toolId) }
+                            .tactileClickable(pressedScale = 0.90f, hapticFeedback = true) { onToggleToolEnabled(toolId) }
                             .padding(4.dp),
                             contentAlignment = Alignment.Center
                         ) {

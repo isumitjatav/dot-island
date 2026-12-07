@@ -1,6 +1,8 @@
 package com.nothing.island.ai.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -11,6 +13,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,7 +69,10 @@ import com.nothing.island.ai.ui.components.CutoutTypeSegmentedSelector
 import com.nothing.island.ai.ui.components.DotMatrixGlyph
 import com.nothing.island.ai.ui.components.DotMatrixPatterns
 import com.nothing.island.ai.ui.components.IslandCard
+import com.nothing.island.ai.ui.components.NothingStepperSlider
 import com.nothing.island.ai.ui.components.NothingSwitch
+import com.nothing.island.ai.ui.components.pressScale
+import com.nothing.island.ai.ui.components.tactileClickable
 import com.nothing.island.ai.ui.components.SectionHeader
 import com.nothing.island.ai.ui.components.WaterdropDetectedBanner
 import com.nothing.island.ai.ui.components.WaterdropNotchBezelOverlay
@@ -166,8 +173,7 @@ fun HomeScreen(
                     .clip(CircleShape)
                     .background(NothingElevatedSurface)
                     .border(1.dp, NothingDivider, CircleShape)
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    .tactileClickable(pressedScale = 0.88f, hapticFeedback = true) {
                         if (onOpenSettings != null) {
                             onOpenSettings()
                         } else {
@@ -234,7 +240,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .background(NothingPrimaryAccent)
-                            .clickable { onRequestPermission() }
+                            .tactileClickable(pressedScale = 0.92f, hapticFeedback = true) { onRequestPermission() }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Text(
@@ -495,19 +501,29 @@ fun HomeScreen(
                             "Wide" -> prefs.compactWidthDp > 140f
                             else -> prefs.compactWidthDp in 114f..140f
                         }
+                        val chipBg by animateColorAsState(
+                            targetValue = if (isSelected) NothingElevatedSurface else Color.Transparent,
+                            animationSpec = tween(180),
+                            label = "WidthPresetBg",
+                        )
+                        val chipBorder by animateColorAsState(
+                            targetValue = if (isSelected) NothingPrimaryAccent else NothingDivider,
+                            animationSpec = tween(180),
+                            label = "WidthPresetBorder",
+                        )
+                        val chipTextColor by animateColorAsState(
+                            targetValue = if (isSelected) NothingPrimaryText else NothingSecondaryText,
+                            animationSpec = tween(180),
+                            label = "WidthPresetText",
+                        )
 
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) NothingElevatedSurface else Color.Transparent)
-                                .border(
-                                    1.dp,
-                                    if (isSelected) NothingPrimaryAccent else NothingDivider,
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                .background(chipBg)
+                                .border(1.dp, chipBorder, RoundedCornerShape(10.dp))
+                                .tactileClickable(pressedScale = 0.94f, hapticFeedback = true) {
                                     preferencesRepository.updateLiveCalibration(compactWidthDp = widthVal)
                                     coroutineScope.launch {
                                         preferencesRepository.persistCurrentCalibration()
@@ -518,7 +534,7 @@ fun HomeScreen(
                         ) {
                             Text(
                                 text = label.uppercase(),
-                                color = if (isSelected) NothingPrimaryText else NothingSecondaryText,
+                                color = chipTextColor,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
@@ -537,8 +553,7 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        .tactileClickable(pressedScale = 0.985f, hapticFeedback = true) {
                             isFinePositionExpanded = !isFinePositionExpanded
                         }
                         .padding(vertical = 4.dp),
@@ -698,8 +713,7 @@ fun HomeScreen(
                         .clip(RoundedCornerShape(10.dp))
                         .background(NothingElevatedSurface)
                         .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        .tactileClickable(pressedScale = 0.98f, hapticFeedback = true) {
                             val nextEnabled = !prefs.isCameraCutoutEnabled
                             coroutineScope.launch {
                                 preferencesRepository.updateCameraCutoutEnabled(nextEnabled)
@@ -734,6 +748,85 @@ fun HomeScreen(
                     )
                 }
 
+                // Live U-Notch Alignment & Contour Sliders
+                AnimatedVisibility(
+                    visible = prefs.isCameraCutoutEnabled,
+                    enter = expandVertically(animationSpec = spring(dampingRatio = 0.78f, stiffness = 380f)) + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    val formattedNotchX = if (prefs.expandedOffsetX > 0f) {
+                        "+${prefs.expandedOffsetX.toInt()} DP"
+                    } else {
+                        "${prefs.expandedOffsetX.toInt()} DP"
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(NothingElevatedSurface)
+                            .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        NothingStepperSlider(
+                            value = prefs.expandedOffsetX,
+                            onValueChange = { nextOffset ->
+                                preferencesRepository.updateLiveCalibration(expandedOffsetX = nextOffset)
+                                coroutineScope.launch { preferencesRepository.persistCurrentCalibration() }
+                            },
+                            valueRange = -60f..60f,
+                            stepSize = 1f,
+                            label = "U-Notch Alignment (X)",
+                            formattedValue = formattedNotchX,
+                        )
+                        NothingStepperSlider(
+                            value = prefs.expandedNotchWidth,
+                            onValueChange = { nextWidth ->
+                                preferencesRepository.updateLiveCalibration(expandedNotchWidth = nextWidth)
+                                coroutineScope.launch { preferencesRepository.persistCurrentCalibration() }
+                            },
+                            valueRange = 24f..64f,
+                            stepSize = 1f,
+                            label = "U-Notch Width",
+                            formattedValue = "${prefs.expandedNotchWidth.toInt()} DP",
+                        )
+                        NothingStepperSlider(
+                            value = prefs.expandedNotchDepth,
+                            onValueChange = { nextDepth ->
+                                preferencesRepository.updateLiveCalibration(expandedNotchDepth = nextDepth)
+                                coroutineScope.launch { preferencesRepository.persistCurrentCalibration() }
+                            },
+                            valueRange = 16f..48f,
+                            stepSize = 1f,
+                            label = "U-Notch Depth",
+                            formattedValue = "${prefs.expandedNotchDepth.toInt()} DP",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(NothingPrimaryBackground)
+                                .border(1.dp, NothingDivider, RoundedCornerShape(8.dp))
+                                .tactileClickable(pressedScale = 0.96f, hapticFeedback = true) {
+                                    coroutineScope.launch {
+                                        preferencesRepository.resetExpandedCalibration()
+                                    }
+                                }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "↺ CENTER & RESET U-NOTCH",
+                                color = NothingPrimaryText,
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.5.sp,
+                            )
+                        }
+                    }
+                }
+
                 // One-tap Reset Button
                 Box(
                     modifier = Modifier
@@ -741,8 +834,7 @@ fun HomeScreen(
                         .clip(RoundedCornerShape(10.dp))
                         .background(NothingElevatedSurface)
                         .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        .tactileClickable(pressedScale = 0.96f, hapticFeedback = true) {
                             val targetPreset = CutoutDetector.presetFor(prefs.cutoutType)
                             liveOffsetX = 0f
                             liveOffsetY = targetPreset.topMarginDp
@@ -839,13 +931,26 @@ private fun NudgeButton(
     label: String,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val borderColor by animateColorAsState(
+        targetValue = if (isPressed) NothingPrimaryAccent else NothingDivider,
+        animationSpec = tween(110),
+        label = "NudgeBorder",
+    )
+
     Box(
         modifier = Modifier
             .size(width = 34.dp, height = 30.dp)
+            .pressScale(interactionSource, pressedScale = 0.88f)
             .clip(RoundedCornerShape(6.dp))
             .background(NothingPrimaryBackground)
-            .border(1.dp, NothingDivider, RoundedCornerShape(6.dp))
-            .clickable { onClick() },
+            .border(1.dp, borderColor, RoundedCornerShape(6.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center
     ) {
         Text(

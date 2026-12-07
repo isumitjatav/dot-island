@@ -264,4 +264,87 @@ class NotificationHistoryScrollUnitTest {
         assertEquals("Dot Island Test", projected[0].title)
         assertEquals("Live notification history verified", projected[0].body)
     }
+
+    @Test
+    fun testFocusedNotificationPageIndexResolvesTappedHistoricalEntryInsteadOfDefaultZero() {
+        historyRepository.recordNotification(
+            key = "msg_first",
+            packageName = "com.example.chat",
+            appDisplayName = "Chat",
+            title = "Alice",
+            text = "Older message",
+            sourcePostTime = 1000L,
+            ingestSequence = 1L
+        )
+        historyRepository.recordNotification(
+            key = "msg_second",
+            packageName = "com.example.chat",
+            appDisplayName = "Chat",
+            title = "Bob",
+            text = "Middle message",
+            sourcePostTime = 2000L,
+            ingestSequence = 2L
+        )
+        historyRepository.recordNotification(
+            key = "msg_third",
+            packageName = "com.example.chat",
+            appDisplayName = "Chat",
+            title = "Charlie",
+            text = "Newest message",
+            sourcePostTime = 3000L,
+            ingestSequence = 3L
+        )
+
+        val projected = historyRepository.history.value.mapNotNull {
+            it.toPrivacySafePresentation(isKeyguardLocked = false, preferences = NotificationPreferences.DEFAULTS)
+        }
+        // Newest-first order: [0]=msg_third, [1]=msg_second, [2]=msg_first
+        assertEquals(
+            2,
+            com.nothing.island.ai.resolveFocusedNotificationPageIndex(
+                selectedNotificationKey = "msg_first",
+                activeNotificationId = "msg_third",
+                projectedHistory = projected
+            )
+        )
+        assertEquals(
+            1,
+            com.nothing.island.ai.resolveFocusedNotificationPageIndex(
+                selectedNotificationKey = "msg_second",
+                activeNotificationId = "msg_third",
+                projectedHistory = projected
+            )
+        )
+        assertEquals(
+            0,
+            com.nothing.island.ai.resolveFocusedNotificationPageIndex(
+                selectedNotificationKey = null,
+                activeNotificationId = "msg_third",
+                projectedHistory = projected
+            )
+        )
+    }
+
+    @Test
+    fun testAutoExpandedNotificationCollapsesWhenRestoringMediaFallback() {
+        stateRepository.expandNotificationFocused(auto = true)
+        assertEquals(com.nothing.island.ai.IslandMode.EXPANDED, stateRepository.state.value.mode)
+
+        // When notification times out while music is playing, priority manager restores MediaPlaybackChanged fallback.
+        val mediaFallback = com.nothing.island.ai.engine.IslandEvent.MediaPlaybackChanged(
+            id = "media_1",
+            packageName = "com.spotify.music",
+            trackTitle = "Track",
+            artistName = "Artist",
+            isPlaying = true
+        )
+        stateRepository.updateFromResolvedEvent(
+            event = mediaFallback,
+            priority = com.nothing.island.ai.engine.IslandPriority.MEDIA_PLAYBACK,
+            presentationId = "media_fallback_1"
+        )
+
+        assertEquals(com.nothing.island.ai.IslandMode.COLLAPSED, stateRepository.state.value.mode)
+        assertEquals(false, stateRepository.state.value.isAutoExpanded)
+    }
 }

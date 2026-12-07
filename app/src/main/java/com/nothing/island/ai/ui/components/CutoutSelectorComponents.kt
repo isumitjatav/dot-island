@@ -101,9 +101,8 @@ fun CutoutTypeSegmentedSelector(
                         .weight(1f)
                         .height(38.dp)
                         .clip(RoundedCornerShape(9.dp))
-                        .clickable {
+                        .tactileClickable(pressedScale = 0.94f, hapticFeedback = option != selected) {
                             if (option != selected) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelect(option)
                             }
                         },
@@ -285,8 +284,7 @@ fun WaterdropDetectedBanner(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(NothingTokens.NothingRed)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        .tactileClickable(pressedScale = 0.92f, hapticFeedback = true) {
                             onApply()
                         }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -304,8 +302,7 @@ fun WaterdropDetectedBanner(
                         .size(26.dp)
                         .clip(CircleShape)
                         .background(NothingTokens.NothingSurfaceMedium)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        .tactileClickable(pressedScale = 0.88f, hapticFeedback = true) {
                             onDismiss()
                         },
                     contentAlignment = Alignment.Center,

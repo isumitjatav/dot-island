@@ -208,15 +208,13 @@ fun ChargingStyleStudio(
                         fontFamily = FontFamily.Monospace
                     )
 
-                    Slider(
+                    NothingAnimatedSlider(
                         value = previewPercentage.toFloat(),
                         onValueChange = { previewPercentage = it.toInt() },
                         valueRange = 0f..100f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = activeAccent,
-                            activeTrackColor = activeAccent,
-                            inactiveTrackColor = NothingBorder
-                        ),
+                        activeColor = activeAccent,
+                        inactiveTrackColor = NothingBorder,
+                        thumbColor = activeAccent,
                         modifier = Modifier.weight(1f)
                     )
 
@@ -522,15 +520,13 @@ private fun StudioSlider(
             )
         }
 
-        Slider(
+        NothingAnimatedSlider(
             value = value,
             onValueChange = onValueChange,
             valueRange = range,
-            colors = SliderDefaults.colors(
-                thumbColor = accentColor,
-                activeTrackColor = accentColor,
-                inactiveTrackColor = NothingBorder
-            )
+            activeColor = accentColor,
+            inactiveTrackColor = NothingBorder,
+            thumbColor = accentColor,
         )
     }
 }

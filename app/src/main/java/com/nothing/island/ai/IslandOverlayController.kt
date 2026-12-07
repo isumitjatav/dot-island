@@ -541,7 +541,24 @@ class IslandOverlayController private constructor(private val appContext: Contex
         }
     }
 
-    val geometry = CutoutDetector.detectCutout(appContext)
+    private val _geometry = MutableStateFlow(CutoutDetector.detectCutout(appContext))
+    val geometryFlow: StateFlow<CutoutGeometry> = _geometry
+    val geometry: CutoutGeometry
+        get() = _geometry.value
+
+    private fun refreshPortraitGeometryIfNeeded(ctx: Context) {
+        val (w, h) = CutoutDetector.currentDisplayBoundsPx(ctx)
+        if (w in 1..h) {
+            val fresh = CutoutDetector.detectCutout(ctx)
+            val prev = _geometry.value
+            if (fresh.centerXpx != prev.centerXpx ||
+                fresh.safeInsetTopPx != prev.safeInsetTopPx ||
+                fresh.detectedCutoutType != prev.detectedCutoutType
+            ) {
+                _geometry.value = fresh
+            }
+        }
+    }
     val preferencesRepository = IslandPreferencesRepository.getInstance(appContext)
 
     val historyRepository: NotificationHistoryRepository = NotificationHistoryRepositoryImpl()
@@ -1148,6 +1165,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
                     setViewTreeViewModelStoreOwner(owner)
                     setContent {
                         val masterState by repository.state.collectAsState()
+                        val currentGeometry by geometryFlow.collectAsState()
                         val prefs by preferencesRepository.livePreferences.collectAsState()
                         val notifPrefs by preferencesRepository.liveNotificationPreferences.collectAsState()
                         val musicPrefs by preferencesRepository.liveMusicPreferences.collectAsState()
@@ -1168,7 +1186,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
                         ) {
                             IslandOverlayView(
                             state = masterState.toLegacyIslandState(),
-                            geometry = geometry,
+                            geometry = currentGeometry,
                             preferences = prefs,
                             notificationPreferences = notifPrefs,
                             musicPreferences = musicPrefs,
@@ -1571,6 +1589,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
                     setViewTreeViewModelStoreOwner(owner)
                     setContent {
                         val masterState by repository.state.collectAsState()
+                        val currentGeometry by geometryFlow.collectAsState()
                         val prefs by preferencesRepository.livePreferences.collectAsState()
                         val notifPrefs by preferencesRepository.liveNotificationPreferences.collectAsState()
                         val musicPrefs by preferencesRepository.liveMusicPreferences.collectAsState()
@@ -1591,7 +1610,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
                         ) {
                             IslandOverlayView(
                             state = masterState.toLegacyIslandState(),
-                            geometry = geometry,
+                            geometry = currentGeometry,
                             preferences = prefs,
                             notificationPreferences = notifPrefs,
                             musicPreferences = musicPrefs,
@@ -1860,14 +1879,14 @@ class IslandOverlayController private constructor(private val appContext: Contex
 
     /**
      * R7.1: opens the notification-focused view on behalf of the auto-expansion engine.
-     * Marks the state as auto-expanded so event expiry may collapse it again.
+     * Marks the state as auto-expanded synchronously so event expiry and auto-collapse timers
+     * never race with asynchronous main-thread posting.
      */
     private fun expandNotificationFocusedAuto() {
+        stateManager.onNotificationViewExpanded()
+        repository.expandNotificationFocused(auto = true)
         mainHandler.post {
-            autoExpandJob?.cancel()
-            stateManager.onNotificationViewExpanded()
             activitySwitcher.navigateTo(IslandInterface.NOTIFICATION_FOCUSED)
-            repository.expandNotificationFocused(auto = true)
         }
     }
 
@@ -1913,7 +1932,8 @@ class IslandOverlayController private constructor(private val appContext: Contex
                         mode = current.mode,
                         expandedViewType = current.expandedViewType,
                         preferences = prefs,
-                        isUserInteracting = isUserInteractingWithNotification
+                        isUserInteracting = isUserInteractingWithNotification,
+                        isAutoExpanded = current.isAutoExpanded,
                     )
 
                     when (outcome) {
@@ -1928,8 +1948,8 @@ class IslandOverlayController private constructor(private val appContext: Contex
                             Log.i(TAG, "Auto-expanding Island for notification presentation $presentationId (${outcome.durationMs}ms)")
                             lastAutoExpandedPresentationId = presentationId
 
-                            expandNotificationFocusedAuto()
                             autoExpandJob?.cancel()
+                            expandNotificationFocusedAuto()
                             autoExpandJob = scope.launch {
                                 kotlinx.coroutines.delay(outcome.durationMs)
                                 val stillCurrent = repository.state.value
@@ -1993,8 +2013,8 @@ class IslandOverlayController private constructor(private val appContext: Contex
                             Log.i(TAG, "Auto-expanding Island for battery presentation $presentationId (${outcome.durationMs}ms)")
                             lastAutoExpandedBatteryPresentationId = presentationId
 
-                            expandBattery(auto = true)
                             batteryAutoExpandJob?.cancel()
+                            expandBattery(auto = true)
                             batteryAutoExpandJob = scope.launch {
                                 kotlinx.coroutines.delay(outcome.durationMs)
                                 val stillCurrent = repository.state.value
@@ -2069,11 +2089,13 @@ class IslandOverlayController private constructor(private val appContext: Contex
      * Expands overlay into State D: Battery & Charging Intelligence.
      */
     fun expandBattery(auto: Boolean = false) {
-        mainHandler.post {
+        if (!auto) {
             autoExpandJob?.cancel()
             batteryAutoExpandJob?.cancel()
+        }
+        repository.expandBattery(auto = auto)
+        mainHandler.post {
             activitySwitcher.navigateTo(IslandInterface.BATTERY)
-            repository.expandBattery(auto = auto)
         }
     }
 
@@ -2196,7 +2218,8 @@ class IslandOverlayController private constructor(private val appContext: Contex
 
         // Tight WindowManager bounds around visible capsule (plus minimal active chibi overhang only)
         // so 100% of taps outside the pill pass natively to top-bar buttons and apps underneath.
-        val screenWidthPx = ctx.resources.displayMetrics.widthPixels
+        val (screenWidthPx, screenHeightPx) = CutoutDetector.currentDisplayBoundsPx(ctx)
+        refreshPortraitGeometryIfNeeded(ctx)
         val targetWidthPx = if (mode == IslandMode.EXPANDED) {
             screenWidthPx
         } else {
@@ -2206,7 +2229,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
 
         val headroomDp = if (mode == IslandMode.EXPANDED) 24f else 0f
         val targetHeightPx = if (mode == IslandMode.EXPANDED) {
-            ctx.resources.displayMetrics.heightPixels
+            screenHeightPx
         } else {
             CutoutDetector.dpToPx(heightDp + headroomDp, ctx)
         }

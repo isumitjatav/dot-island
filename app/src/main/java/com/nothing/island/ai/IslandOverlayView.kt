@@ -1,6 +1,7 @@
 package com.nothing.island.ai
 
 import android.util.Log
+import com.nothing.island.ai.ui.components.tactileClickable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -698,15 +699,33 @@ fun IslandOverlayView(
         }
     }
 
-    val screenWidthPx = context.resources.displayMetrics.widthPixels.toFloat()
+    val (liveScreenWidthPx, liveScreenHeightPx) = CutoutDetector.currentDisplayBoundsPx(context)
+    var expandedHostWidthPx by remember { mutableFloatStateOf(0f) }
     val displayDensity = context.resources.displayMetrics.density
-    var expandedCardLeftXPx by remember(screenWidthPx, animatedWidth) {
-        mutableFloatStateOf((screenWidthPx - animatedWidth.value * displayDensity) / 2f)
+    val activeExpandedCardWidthPx = if (isExpanded && state.expandedViewType != ExpandedViewType.CALL) {
+        animatedWidth.value * displayDensity
+    } else {
+        preferences.expandedWidthDp * displayDensity
     }
+    val effectiveScreenWidthPx = if (isExpanded && expandedHostWidthPx >= activeExpandedCardWidthPx - 4f) {
+        expandedHostWidthPx
+    } else {
+        liveScreenWidthPx.toFloat()
+    }
+    val expandedCardLeftXPx = com.nothing.island.ai.ui.components.computeCenteredCardLeftXPx(
+        screenWidthPx = effectiveScreenWidthPx,
+        cardWidthPx = activeExpandedCardWidthPx,
+    )
+    val safeCameraCenterXPx = com.nothing.island.ai.ui.components.computeSafeExpandedPhysicalCameraCenterXPx(
+        geometryCenterXPx = geometry.centerXpx,
+        geometrySafeTopPx = geometry.safeInsetTopPx,
+        screenWidthPx = effectiveScreenWidthPx,
+        screenHeightPx = liveScreenHeightPx.toFloat(),
+    )
     val expandedNotchConfig = com.nothing.island.ai.ui.components.ExpandedNotchConfig(
         notchWidthDp = preferences.expandedNotchWidth,
         notchDepthDp = preferences.expandedNotchDepth,
-        physicalCameraCenterXPx = geometry.centerXpx,
+        physicalCameraCenterXPx = safeCameraCenterXPx,
         expandedCardLeftXPx = expandedCardLeftXPx,
         expandedOffsetXDp = preferences.expandedOffsetX,
     )
@@ -745,6 +764,11 @@ fun IslandOverlayView(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .onGloballyPositioned { coords ->
+                    if (coords.size.width > 0) {
+                        expandedHostWidthPx = coords.size.width.toFloat()
+                    }
+                }
                 .then(
                     if (isExpanded) {
                         Modifier
@@ -809,7 +833,6 @@ fun IslandOverlayView(
                     .onGloballyPositioned { coordinates ->
                         val pos = coordinates.positionInRoot()
                         val size = coordinates.size
-                        expandedCardLeftXPx = pos.x
                         onPillBoundsChanged(
                             pos.x.toInt(),
                             pos.y.toInt(),
@@ -831,7 +854,15 @@ fun IslandOverlayView(
                     .size(width = animatedWidth, height = animatedHeight)
                     .clip(outerCapsuleShape)
                     .background(capsuleBgColor)
-                    .border(1.dp, capsuleBorderColor, outerCapsuleShape),
+                    .border(
+                        width = 1.dp,
+                        color = if (isExpanded && state.expandedViewType != ExpandedViewType.CALL) {
+                            Color.Transparent
+                        } else {
+                            capsuleBorderColor
+                        },
+                        shape = outerCapsuleShape,
+                    ),
                 contentAlignment = Alignment.TopCenter
             ) {
                 // Signature Theme Compact Decorations
@@ -1161,7 +1192,15 @@ fun IslandOverlayView(
                     // STRICT INVARIANT: ZERO clock or weather displayed!
                     // =========================================================================
                     val totalPages = projectedHistory.size
-                    var notificationPageIndex by remember(projectedHistory.size) { mutableIntStateOf(0) }
+                    var notificationPageIndex by remember(selectedNotificationKey, activeNotification?.id, projectedHistory.size) {
+                        mutableIntStateOf(
+                            resolveFocusedNotificationPageIndex(
+                                selectedNotificationKey = selectedNotificationKey,
+                                activeNotificationId = activeNotification?.id,
+                                projectedHistory = projectedHistory,
+                            )
+                        )
+                    }
                     val safeIndex = if (totalPages > 0) notificationPageIndex.coerceIn(0, totalPages - 1) else 0
 
                     val presentationToRender = if (projectedHistory.isNotEmpty()) {
@@ -1196,50 +1235,52 @@ fun IslandOverlayView(
                                 .alpha(reveal)
                         ) {
                         if (presentationToRender != null) {
-                            NotificationCard(
-                                packageName = presentationToRender.packageName,
-                                title = presentationToRender.title,
-                                text = presentationToRender.body,
-                                subText = presentationToRender.subText,
-                                timestamp = presentationToRender.timestamp,
-                                modifier = Modifier.fillMaxSize(),
-                                previewMode = presentationToRender.previewMode,
-                                accentColor = accentColor,
-                                appName = presentationToRender.appDisplayName,
-                                notificationKey = presentationToRender.key,
-                                isSystemActive = presentationToRender.isSystemActive,
-                                hasProgress = presentationToRender.hasProgress,
-                                progress = presentationToRender.progress,
-                                maxProgress = presentationToRender.maxProgress,
-                                isIndeterminate = presentationToRender.isIndeterminate,
-                                progressState = presentationToRender.progressState,
-                                swipeToDismissEnabled = notificationPreferences.swipeToDismissEnabled,
-                                onCollapse = {
-                                    Log.d("IslandTouch", "NotificationCard COLLAPSE tapped")
-                                    handleCollapseWithAck()
-                                },
-                                onDismiss = { key ->
-                                    Log.d("IslandTouch", "NotificationCard DISMISS tapped for key=$key")
-                                    onDismissHistoryEntry(key)
-                                },
-                                onClearAll = if (projectedHistory.size > 1) onClearHistory else null,
-                                onOpenContent = onOpenContent,
-                                onExecuteAction = onExecuteAction,
-                                onSendReply = onSendReply,
-                                onInputFocusChanged = onInputFocusChanged,
-                                isCameraCutoutEnabled = preferences.isCameraCutoutEnabled,
-                                pageIndicator = pageIndicatorText,
-                                onPageNext = {
-                                    if (totalPages > 1) {
-                                        notificationPageIndex = (safeIndex + 1) % totalPages
+                            androidx.compose.runtime.key(presentationToRender.key) {
+                                NotificationCard(
+                                    packageName = presentationToRender.packageName,
+                                    title = presentationToRender.title,
+                                    text = presentationToRender.body,
+                                    subText = presentationToRender.subText,
+                                    timestamp = presentationToRender.timestamp,
+                                    modifier = Modifier.fillMaxSize(),
+                                    previewMode = presentationToRender.previewMode,
+                                    accentColor = accentColor,
+                                    appName = presentationToRender.appDisplayName,
+                                    notificationKey = presentationToRender.key,
+                                    isSystemActive = presentationToRender.isSystemActive,
+                                    hasProgress = presentationToRender.hasProgress,
+                                    progress = presentationToRender.progress,
+                                    maxProgress = presentationToRender.maxProgress,
+                                    isIndeterminate = presentationToRender.isIndeterminate,
+                                    progressState = presentationToRender.progressState,
+                                    swipeToDismissEnabled = notificationPreferences.swipeToDismissEnabled,
+                                    onCollapse = {
+                                        Log.d("IslandTouch", "NotificationCard COLLAPSE tapped")
+                                        handleCollapseWithAck()
+                                    },
+                                    onDismiss = { key ->
+                                        Log.d("IslandTouch", "NotificationCard DISMISS tapped for key=$key")
+                                        onDismissHistoryEntry(key)
+                                    },
+                                    onClearAll = if (projectedHistory.size > 1) onClearHistory else null,
+                                    onOpenContent = onOpenContent,
+                                    onExecuteAction = onExecuteAction,
+                                    onSendReply = onSendReply,
+                                    onInputFocusChanged = onInputFocusChanged,
+                                    isCameraCutoutEnabled = preferences.isCameraCutoutEnabled,
+                                    pageIndicator = pageIndicatorText,
+                                    onPageNext = {
+                                        if (totalPages > 1) {
+                                            notificationPageIndex = (safeIndex + 1) % totalPages
+                                        }
+                                    },
+                                    onPagePrevious = {
+                                        if (totalPages > 1) {
+                                            notificationPageIndex = (safeIndex - 1 + totalPages) % totalPages
+                                        }
                                     }
-                                },
-                                onPagePrevious = {
-                                    if (totalPages > 1) {
-                                        notificationPageIndex = (safeIndex - 1 + totalPages) % totalPages
-                                    }
-                                }
-                            )
+                                )
+                            }
                         } else if (activeNotification != null) {
                             NotificationCard(
                                 event = activeNotification,
@@ -1516,7 +1557,7 @@ fun DashboardCard(
 ) {
     val cardShape = com.nothing.island.ai.ui.components.resolvedExpandedCardShape(
         isCameraCutoutEnabled = isCameraCutoutEnabled,
-        punchHoleCornerRadiusDp = 26f,
+        punchHoleCornerRadiusDp = 28f,
     )
     var isConfirmingClear by remember { mutableStateOf(false) }
 
@@ -1633,7 +1674,7 @@ fun DashboardCard(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(NothingDarkGray)
-                            .clickable {
+                            .tactileClickable(hapticFeedback = true) {
                                 Log.d("IslandTouch", "Dashboard COLLAPSE button clicked")
                                 onCollapse()
                             }
@@ -1708,7 +1749,7 @@ fun DashboardCard(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
                                     .background(NothingBlack)
-                                    .clickable { isConfirmingClear = false }
+                                    .tactileClickable(hapticFeedback = true) { isConfirmingClear = false }
                                     .padding(horizontal = 4.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -1723,7 +1764,7 @@ fun DashboardCard(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
                                     .background(NothingRed)
-                                    .clickable {
+                                    .tactileClickable(hapticFeedback = true) {
                                         isConfirmingClear = false
                                         onClearHistory()
                                     }
@@ -1744,7 +1785,7 @@ fun DashboardCard(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(4.dp))
-                                        .clickable { isConfirmingClear = true }
+                                        .tactileClickable(hapticFeedback = true) { isConfirmingClear = true }
                                         .padding(horizontal = 4.dp, vertical = 1.dp)
                                 ) {
                                     Text(
@@ -2306,7 +2347,7 @@ fun NotificationEmptyFocusedCard(
 ) {
     val cardShape = com.nothing.island.ai.ui.components.resolvedExpandedCardShape(
         isCameraCutoutEnabled = false,
-        punchHoleCornerRadiusDp = 26f,
+        punchHoleCornerRadiusDp = 28f,
     )
     var dragX by remember { mutableFloatStateOf(0f) }
     Box(
@@ -2403,6 +2444,23 @@ fun NotificationEmptyFocusedCard(
             }
         }
     }
+}
+
+internal fun resolveFocusedNotificationPageIndex(
+    selectedNotificationKey: String?,
+    activeNotificationId: String?,
+    projectedHistory: List<com.nothing.island.ai.notifications.PrivacySafeNotificationPresentation>
+): Int {
+    if (projectedHistory.isEmpty()) return 0
+    if (selectedNotificationKey != null) {
+        val selectedIndex = projectedHistory.indexOfFirst { it.key == selectedNotificationKey }
+        if (selectedIndex >= 0) return selectedIndex
+    }
+    if (activeNotificationId != null) {
+        val activeIndex = projectedHistory.indexOfFirst { it.key == activeNotificationId }
+        if (activeIndex >= 0) return activeIndex
+    }
+    return 0
 }
 
 /**

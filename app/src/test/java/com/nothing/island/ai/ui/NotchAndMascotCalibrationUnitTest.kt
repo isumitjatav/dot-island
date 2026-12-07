@@ -6,7 +6,9 @@ import com.nothing.island.ai.shouldShowIdleMascot
 import com.nothing.island.ai.ui.components.ChibiState
 import com.nothing.island.ai.ui.components.ChibiVariant
 import com.nothing.island.ai.ui.components.MascotSprites
+import com.nothing.island.ai.ui.components.computeCenteredCardLeftXPx
 import com.nothing.island.ai.ui.components.computeCompactStageWindowSpec
+import com.nothing.island.ai.ui.components.computeSafeExpandedPhysicalCameraCenterXPx
 import com.nothing.island.ai.ui.components.computeIdlePatrolPose
 import com.nothing.island.ai.ui.components.computeNotchCenterXPx
 import com.nothing.island.ai.ui.components.resolveChibiVariant
@@ -176,5 +178,86 @@ class NotchAndMascotCalibrationUnitTest {
                 assertTrue("Mascot Y should never clip above top edge ($y)", y >= 0f)
             }
         }
+    }
+
+    @Test
+    fun centeredCardLeftX_tracksScreenCoordinatesAcrossCompactAndExpandedWidths() {
+        // Nothing Phone (4a): screenWidthPx = 1224f (density 3.0), expanded card = 390dp (1170px)
+        val expandedLeft = computeCenteredCardLeftXPx(
+            screenWidthPx = 1224f,
+            cardWidthPx = 1170f,
+        )
+        assertEquals(27f, expandedLeft, 0.001f)
+
+        // Centered physical camera (612px) aligns directly at expanded card midpoint (585px)
+        val notchCenter = computeNotchCenterXPx(
+            physicalCameraCenterX = 612f,
+            expandedCardLeftX = expandedLeft,
+            expandedOffsetXPx = 0f,
+            cardWidthPx = 1170f,
+            notchWidthPx = 114f,
+            cornerRadiusPx = 84f,
+        )
+        assertEquals(585f, notchCenter, 0.001f)
+
+        // Mid-expansion width still keeps physical camera locked horizontally without 0f drift
+        val midWidth = 750f
+        val midLeft = computeCenteredCardLeftXPx(
+            screenWidthPx = 1224f,
+            cardWidthPx = midWidth,
+        )
+        assertEquals(237f, midLeft, 0.001f)
+        val midNotchCenter = computeNotchCenterXPx(
+            physicalCameraCenterX = 612f,
+            expandedCardLeftX = midLeft,
+            expandedOffsetXPx = 0f,
+            cardWidthPx = midWidth,
+            notchWidthPx = 114f,
+            cornerRadiusPx = 84f,
+        )
+        assertEquals(midWidth / 2f, midNotchCenter, 0.001f)
+    }
+
+    @Test
+    fun expandedNotchXSlider_shiftsNotchCenterSymmetricallyAndClampsSafely() {
+        val leftOffsetCenter = computeNotchCenterXPx(
+            physicalCameraCenterX = 612f,
+            expandedCardLeftX = 27f,
+            expandedOffsetXPx = -18f, // -6dp @ 3.0 density
+            cardWidthPx = 1170f,
+            notchWidthPx = 114f,
+            cornerRadiusPx = 84f,
+        )
+        val rightOffsetCenter = computeNotchCenterXPx(
+            physicalCameraCenterX = 612f,
+            expandedCardLeftX = 27f,
+            expandedOffsetXPx = 18f, // +6dp @ 3.0 density
+            cardWidthPx = 1170f,
+            notchWidthPx = 114f,
+            cornerRadiusPx = 84f,
+        )
+        assertEquals(585f - 18f, leftOffsetCenter, 0.001f)
+        assertEquals(585f + 18f, rightOffsetCenter, 0.001f)
+    }
+
+    @Test
+    fun safeExpandedCameraCenter_guardsAgainstStaleLandscapeCutoutInPortrait() {
+        // Stale landscape geometry: safeInsetTop=0 and left-edge center=81px on 1224x2720 portrait viewport
+        val guardedCenter = computeSafeExpandedPhysicalCameraCenterXPx(
+            geometryCenterXPx = 81f,
+            geometrySafeTopPx = 0,
+            screenWidthPx = 1224f,
+            screenHeightPx = 2720f,
+        )
+        assertEquals(612f, guardedCenter, 0.001f)
+
+        // Valid portrait DisplayCutout API geometry (e.g. off-center camera at 240px, safeTop=120px) is preserved
+        val validOffCenter = computeSafeExpandedPhysicalCameraCenterXPx(
+            geometryCenterXPx = 240f,
+            geometrySafeTopPx = 120,
+            screenWidthPx = 1224f,
+            screenHeightPx = 2720f,
+        )
+        assertEquals(240f, validOffCenter, 0.001f)
     }
 }

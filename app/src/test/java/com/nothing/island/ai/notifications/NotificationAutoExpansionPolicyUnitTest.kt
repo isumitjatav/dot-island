@@ -465,4 +465,36 @@ class NotificationAutoExpansionPolicyUnitTest {
         assertTrue(IslandPriority.NOTIFICATION < IslandPriority.SAFETY_ALERT)
         assertTrue(IslandPriority.NOTIFICATION > IslandPriority.MEDIA_PLAYBACK)
     }
+
+    @Test
+    fun autoExpandedNotificationRefreshesTimerOnNewerNotification_whileManualViewDoesNot() {
+        val outcomeAuto = NotificationAutoExpansionPolicy.evaluateExpansion(
+            event = notification(id = "notif_2"),
+            presentationId = "presentation_2",
+            lastHandledPresentationId = "presentation_1",
+            mode = IslandMode.EXPANDED,
+            expandedViewType = ExpandedViewType.NOTIFICATION_FOCUSED,
+            preferences = NotificationPreferences.DEFAULTS,
+            isUserInteracting = false,
+            isAutoExpanded = true,
+        )
+        assertTrue("Second notification during auto-expand should refresh collapse timer", outcomeAuto is NotificationAutoExpansionPolicy.ExpansionOutcome.Expand)
+
+        val outcomeManual = NotificationAutoExpansionPolicy.evaluateExpansion(
+            event = notification(id = "notif_3"),
+            presentationId = "presentation_3",
+            lastHandledPresentationId = "presentation_1",
+            mode = IslandMode.EXPANDED,
+            expandedViewType = ExpandedViewType.NOTIFICATION_FOCUSED,
+            preferences = NotificationPreferences.DEFAULTS,
+            isUserInteracting = false,
+            isAutoExpanded = false,
+        )
+        assertEquals(
+            NotificationAutoExpansionPolicy.ExpansionOutcome.Skip(
+                NotificationAutoExpansionPolicy.Reasons.ALREADY_EXPANDED
+            ),
+            outcomeManual
+        )
+    }
 }

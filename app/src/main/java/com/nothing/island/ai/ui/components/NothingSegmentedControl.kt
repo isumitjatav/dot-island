@@ -94,9 +94,16 @@ fun <T> NothingSegmentedControl(
                     label = "SegmentText"
                 )
 
+                val segmentInteractionSource = remember { MutableInteractionSource() }
+
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .pressScale(
+                            interactionSource = segmentInteractionSource,
+                            enabled = enabled,
+                            pressedScale = 0.94f,
+                        )
                         .clip(RoundedCornerShape(NothingTokens.BadgeRadius + 2.dp))
                         .background(itemBgColor)
                         .border(
@@ -106,7 +113,7 @@ fun <T> NothingSegmentedControl(
                         )
                         .semantics { role = Role.RadioButton }
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = segmentInteractionSource,
                             indication = null,
                             enabled = enabled
                         ) {

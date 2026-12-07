@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nothing.island.ai.data.IslandPreferencesRepository
+import com.nothing.island.ai.ui.components.tactileClickable
 import com.nothing.island.ai.ui.components.CutoutTypeSegmentedSelector
 import com.nothing.island.ai.ui.components.IslandCard
 import com.nothing.island.ai.ui.components.MascotPicker
@@ -489,8 +490,7 @@ fun StyleScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                .tactileClickable(pressedScale = 0.985f, hapticFeedback = true) {
                                     val newCutout = !prefs.isCameraCutoutEnabled
                                     repository.updateLiveCalibration(isCameraCutoutEnabled = newCutout)
                                     coroutineScope.launch {
@@ -531,12 +531,36 @@ fun StyleScreen(
                             )
                         }
 
+                        AnimatedVisibility(
+                            visible = prefs.isCameraCutoutEnabled,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
+                            val formattedNotchX = if (prefs.expandedOffsetX > 0f) {
+                                "+${prefs.expandedOffsetX.toInt()} DP"
+                            } else {
+                                "${prefs.expandedOffsetX.toInt()} DP"
+                            }
+                            NothingStepperSlider(
+                                value = prefs.expandedOffsetX,
+                                onValueChange = { offsetVal ->
+                                    repository.updateLiveCalibration(expandedOffsetX = offsetVal)
+                                    coroutineScope.launch {
+                                        repository.persistCurrentCalibration()
+                                    }
+                                },
+                                valueRange = -60f..60f,
+                                stepSize = 1f,
+                                label = "U-Notch Alignment (X)",
+                                formattedValue = formattedNotchX,
+                            )
+                        }
+
                         // 4. Reduced Motion Animation Toggle
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                .tactileClickable(pressedScale = 0.985f, hapticFeedback = true) {
                                     coroutineScope.launch {
                                         repository.updateReducedMotion(!prefs.reducedMotionEnabled)
                                     }

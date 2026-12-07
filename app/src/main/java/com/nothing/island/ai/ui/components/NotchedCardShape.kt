@@ -66,6 +66,32 @@ fun resolvedCompactCapsuleShape(
 )
 
 /**
+ * Computes the screen-space left X of a horizontally centered card of width [cardWidthPx]
+ * within a display of width [screenWidthPx].
+ */
+fun computeCenteredCardLeftXPx(
+    screenWidthPx: Float,
+    cardWidthPx: Float,
+): Float = ((screenWidthPx - cardWidthPx) / 2f).coerceAtLeast(0f)
+
+/**
+ * Resolves physical top camera center X in pixels, guarding against stale landscape
+ * side-cutout coordinates when displaying a portrait top-edge expanded card.
+ */
+fun computeSafeExpandedPhysicalCameraCenterXPx(
+    geometryCenterXPx: Float,
+    geometrySafeTopPx: Int,
+    screenWidthPx: Float,
+    screenHeightPx: Float,
+): Float {
+    val isPortrait = screenWidthPx > 0f && screenWidthPx <= screenHeightPx
+    if (isPortrait && (geometrySafeTopPx <= 0 || geometryCenterXPx <= 0f || geometryCenterXPx >= screenWidthPx)) {
+        return screenWidthPx / 2f
+    }
+    return geometryCenterXPx
+}
+
+/**
  * Computes the U-notch X center inside an expanded card strictly from the physical camera center
  * relative to the expanded card's left edge, plus the calibrated X offset, clamped away from corners.
  */

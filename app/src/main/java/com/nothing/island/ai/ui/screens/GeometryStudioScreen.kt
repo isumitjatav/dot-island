@@ -49,6 +49,7 @@ import com.nothing.island.ai.ui.components.NothingCard
 import com.nothing.island.ai.ui.components.NothingCardVariant
 import com.nothing.island.ai.ui.components.NothingSectionHeader
 import com.nothing.island.ai.ui.components.NothingStepperSlider
+import com.nothing.island.ai.ui.components.tactileClickable
 import com.nothing.island.ai.ui.theme.NothingTokens
 
 /**
@@ -259,7 +260,7 @@ fun GeometryStudioScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(NothingTokens.NothingSurfaceMedium)
                             .border(1.dp, Color(0xFFD71921).copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                            .clickable {
+                            .tactileClickable(pressedScale = 0.95f, hapticFeedback = true) {
                                 coroutineScope.launch {
                                     repository.applyCutoutPreset(prefs.cutoutType)
                                 }
@@ -319,8 +320,8 @@ fun GeometryStudioScreen(
                         },
                         valueRange = -60f..60f,
                         stepSize = 1f,
-                        label = "Notch X Offset",
-                        formattedValue = "${prefs.expandedOffsetX.toInt()} DP"
+                        label = "U-Notch Alignment (X)",
+                        formattedValue = "${if (prefs.expandedOffsetX > 0f) "+${prefs.expandedOffsetX.toInt()}" else "${prefs.expandedOffsetX.toInt()}"} DP"
                     )
 
                     NothingStepperSlider(
@@ -365,7 +366,7 @@ fun GeometryStudioScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(NothingTokens.NothingSurfaceMedium)
                             .border(1.dp, Color(0xFFD71921).copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                            .clickable {
+                            .tactileClickable(pressedScale = 0.95f, hapticFeedback = true) {
                                 coroutineScope.launch {
                                     repository.resetExpandedCalibration()
                                 }

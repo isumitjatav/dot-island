@@ -383,7 +383,7 @@ fun NotificationCard(
         }
     }
 
-    val cardShape = resolvedExpandedCardShape(isCameraCutoutEnabled = isCameraCutoutEnabled, punchHoleCornerRadiusDp = 26f)
+    val cardShape = resolvedExpandedCardShape(isCameraCutoutEnabled = isCameraCutoutEnabled, punchHoleCornerRadiusDp = 28f)
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
     val swipeThresholdPx = 40f
@@ -534,7 +534,7 @@ fun NotificationCard(
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(collapseBg)
                                 .then(if (theme.isGlassmorphic) Modifier.border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(8.dp)) else if (theme.isInverted) Modifier.border(1.dp, Color(0xFFCCCCCC), RoundedCornerShape(8.dp)) else Modifier)
-                                .clickable {
+                                .tactileClickable(hapticFeedback = true) {
                                     replyingActionIndex = null
                                     replyText = ""
                                     onInputFocusChanged?.invoke(false)
@@ -821,7 +821,7 @@ fun NotificationCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(if (replyText.isNotBlank()) NothingRed else NothingBorder)
-                                .clickable(enabled = replyText.isNotBlank() && replyStatus != "SENDING") {
+                                .tactileClickable(enabled = replyText.isNotBlank() && replyStatus != "SENDING", hapticFeedback = true) {
                                     if (replyingActionIndex != null) {
                                         replyStatus = "SENDING"
                                         val res = onSendReply?.invoke(notificationKey, replyingActionIndex!!, replyText)
@@ -852,7 +852,7 @@ fun NotificationCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(NothingDarkGray)
-                                .clickable {
+                                .tactileClickable(hapticFeedback = true) {
                                     replyText = ""
                                     replyStatus = null
                                     replyingActionIndex = null

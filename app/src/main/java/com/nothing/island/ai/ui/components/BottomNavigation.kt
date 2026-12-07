@@ -119,14 +119,17 @@ fun NothingBottomNavigation(
                         else -> "●"
                     }
 
+                    val tabInteractionSource = remember { MutableInteractionSource() }
+
                     Box(
                         modifier = Modifier
+                            .pressScale(tabInteractionSource, pressedScale = 0.91f)
                             .clip(RoundedCornerShape(20.dp))
                             .background(pillBg)
                             .border(1.dp, borderColor, RoundedCornerShape(20.dp))
                             .semantics { role = Role.Tab }
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = tabInteractionSource,
                                 indication = null
                             ) {
                                 if (!isSelected) {

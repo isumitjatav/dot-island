@@ -211,29 +211,53 @@ object CutoutDetector {
     }
 
     /**
+     * Returns live physical viewport `(widthPx, heightPx)` using WindowMetrics (API 30+)
+     * so AccessibilityService/Service contexts never read stale swapped DisplayMetrics after rotation.
+     */
+    fun currentDisplayBoundsPx(context: Context): Pair<Int, Int> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            val bounds = wm?.currentWindowMetrics?.bounds
+            if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+                return bounds.width() to bounds.height()
+            }
+        }
+        val dm = context.resources.displayMetrics
+        return dm.widthPixels to dm.heightPixels
+    }
+
+    /**
      * Detects cutout geometry from system WindowMetrics or hardware baseline.
      */
     fun detectCutout(context: Context): CutoutGeometry {
         val density = context.resources.displayMetrics.density
-        val displayWidthPx = context.resources.displayMetrics.widthPixels
+        val (displayWidthPx, displayHeightPx) = currentDisplayBoundsPx(context)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
             val metrics = wm?.currentWindowMetrics
             val insets = metrics?.windowInsets
             val cutout: DisplayCutout? = insets?.displayCutout
+            val isPortraitViewport = displayWidthPx <= displayHeightPx
 
-            if (cutout != null && cutout.boundingRects.isNotEmpty()) {
+            if (cutout != null && cutout.boundingRects.isNotEmpty() &&
+                isPortraitViewport && cutout.safeInsetTop > 0
+            ) {
                 return buildGeometryFromDisplayCutout(
                     cutout = cutout,
-                    displayWidthPx = metrics.bounds.width().takeIf { it > 0 } ?: displayWidthPx,
+                    displayWidthPx = displayWidthPx,
                     density = density,
                     source = "DisplayCutout API",
                 )
             }
         }
 
-        // Fallback: Hardware-calibrated profile for Nothing Phone (4a) A069
+        // Fallback: Hardware-calibrated profile for Nothing Phone (4a) A069 portrait top camera
+        val portraitCenterX = if (displayWidthPx in 1..displayHeightPx && displayWidthPx != 1224) {
+            displayWidthPx / 2.0f
+        } else {
+            A069_CAMERA_CENTER_X_PX
+        }
         return CutoutGeometry(
             hasCutout = true,
             boundingRect = Rect(
@@ -243,7 +267,7 @@ object CutoutDetector {
                 A069_CUTOUT_SAFE_INSET_TOP_PX
             ),
             safeInsetTopPx = A069_CUTOUT_SAFE_INSET_TOP_PX,
-            centerXpx = A069_CAMERA_CENTER_X_PX,
+            centerXpx = portraitCenterX,
             centerYpx = A069_CAMERA_CENTER_Y_PX,
             widthPx = A069_CUTOUT_WIDTH_PX,
             heightPx = A069_CUTOUT_SAFE_INSET_TOP_PX.toFloat(),

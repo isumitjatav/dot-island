@@ -79,7 +79,7 @@ fun BatteryExpandedView(
 ) {
     val cutoutType = LocalIslandCutoutType.current
     val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
-    val cardShape = resolvedExpandedCardShape(isCameraCutoutEnabled = isCameraCutoutEnabled, punchHoleCornerRadiusDp = 26f, cutoutType = cutoutType)
+    val cardShape = resolvedExpandedCardShape(isCameraCutoutEnabled = isCameraCutoutEnabled, punchHoleCornerRadiusDp = 28f, cutoutType = cutoutType)
     val accentColor = Color(preferences.accentColorHex)
 
     var totalDrag by remember { mutableFloatStateOf(0f) }
@@ -120,8 +120,8 @@ fun BatteryExpandedView(
                 drawContent()
                 if (isCharging && !preferences.reducedMotion) {
                     val strokeWidthPx = 2.dp.toPx()
-                    val topRPx = if (isWaterdrop) 8.dp.toPx() else 26.dp.toPx()
-                    val botRPx = if (isWaterdrop) 20.dp.toPx() else 26.dp.toPx()
+                    val topRPx = if (isWaterdrop) 8.dp.toPx() else 28.dp.toPx()
+                    val botRPx = if (isWaterdrop) 20.dp.toPx() else 28.dp.toPx()
                     val roundRectPath = Path().apply {
                         addRoundRect(
                             RoundRect(
@@ -282,7 +282,7 @@ fun BatteryExpandedView(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(NothingDarkGray)
-                            .clickable { onSwipe(SwipeDirection.RIGHT) }
+                            .tactileClickable(hapticFeedback = true) { onSwipe(SwipeDirection.RIGHT) }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
@@ -298,7 +298,7 @@ fun BatteryExpandedView(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(NothingDarkGray)
-                            .clickable { onCollapse() }
+                            .tactileClickable(hapticFeedback = true) { onCollapse() }
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(

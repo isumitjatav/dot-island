@@ -1,0 +1,4 @@
+- Fix Expanded Card U-Notch alignment across transitions & landscape/game exits using WindowMetrics and container-width bounds
+- Fix Music Expanded blurred album-art rectangle corner bleed and unify single 28dp U-notch perimeter border
+- Add U-Notch Alignment (X), Width & Depth sliders on Home, Settings & Style with spring/tactile animations on sliders & buttons
+- Fix notification auto-hide countdown cancellation race & media fallback collapse, plus Notification History tap opening the exact selected message

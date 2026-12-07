@@ -45,8 +45,11 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -143,7 +146,7 @@ fun MusicExpandedView(
             launchActiveMediaApp(context, trackState, onCollapse)
         }
     }
-    val cardShape = resolvedExpandedCardShape(isCameraCutoutEnabled = isCameraCutoutEnabled, punchHoleCornerRadiusDp = 26f)
+    val cardShape = resolvedExpandedCardShape(isCameraCutoutEnabled = isCameraCutoutEnabled, punchHoleCornerRadiusDp = 28f)
     val accentColor = preferences.resolveAccent(trackState.dominantColor)
 
     var totalDrag by remember { mutableFloatStateOf(0f) }
@@ -237,9 +240,8 @@ fun MusicExpandedView(
                     }
                 )
             }
-            .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
-        // REQ-18: Blurred album photo as player background
+        // REQ-18: Blurred album photo fills card edges & U-notch cleanly with bounded Rectangle blur
         if (preferences.backgroundBlurEnabled && trackState.artworkBitmap != null) {
             Image(
                 bitmap = trackState.artworkBitmap.asImageBitmap(),
@@ -247,13 +249,15 @@ fun MusicExpandedView(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .blur(28.dp)
+                    .blur(28.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
                     .alpha(0.25f)
             )
         }
 
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             // 1. Top Punch-hole clearance spacer (36dp camera punch hole + 6dp safety margin)
@@ -294,7 +298,7 @@ fun MusicExpandedView(
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .clip(RoundedCornerShape(6.dp))
-                            .clickable { triggerOpenMediaApp() }
+                            .tactileClickable(hapticFeedback = true) { triggerOpenMediaApp() }
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     ) {
                         Text(
@@ -344,22 +348,32 @@ fun MusicExpandedView(
                     // Repeat toggle moved to header row so bottom transport stays spacious
                     val isRepeatActive = trackState.repeatMode == PlaybackStateCompat.REPEAT_MODE_ALL ||
                         trackState.repeatMode == PlaybackStateCompat.REPEAT_MODE_ONE
-                    val repeatBg = when {
-                        isRepeatActive -> theme.accentColor.copy(alpha = 0.22f)
-                        else -> outputPillBg
-                    }
-                    val repeatBorder = when {
-                        isRepeatActive -> theme.accentColor.copy(alpha = 0.55f)
-                        theme.isGlassmorphic -> Color(0x28FFFFFF)
-                        else -> Color.Transparent
-                    }
+                    val repeatBg by animateColorAsState(
+                        targetValue = if (isRepeatActive) theme.accentColor.copy(alpha = 0.22f) else outputPillBg,
+                        animationSpec = tween(180),
+                        label = "RepeatBg",
+                    )
+                    val repeatBorder by animateColorAsState(
+                        targetValue = when {
+                            isRepeatActive -> theme.accentColor.copy(alpha = 0.55f)
+                            theme.isGlassmorphic -> Color(0x28FFFFFF)
+                            else -> Color.Transparent
+                        },
+                        animationSpec = tween(180),
+                        label = "RepeatBorder",
+                    )
+                    val repeatTint by animateColorAsState(
+                        targetValue = if (isRepeatActive) theme.accentColor else outputPillText,
+                        animationSpec = tween(180),
+                        label = "RepeatTint",
+                    )
                     Box(
                         modifier = Modifier
                             .requiredSize(26.dp)
                             .clip(RoundedCornerShape(7.dp))
                             .background(repeatBg)
                             .then(if (repeatBorder != Color.Transparent) Modifier.border(1.dp, repeatBorder, RoundedCornerShape(7.dp)) else Modifier)
-                            .clickable(enabled = !trackState.isHistorical) {
+                            .tactileClickable(enabled = !trackState.isHistorical, pressedScale = 0.88f, hapticFeedback = true) {
                                 val nextRepeatMode = when (trackState.repeatMode) {
                                     PlaybackStateCompat.REPEAT_MODE_NONE -> PlaybackStateCompat.REPEAT_MODE_ALL
                                     PlaybackStateCompat.REPEAT_MODE_ALL -> PlaybackStateCompat.REPEAT_MODE_ONE
@@ -381,7 +395,7 @@ fun MusicExpandedView(
                                 PlaybackStateCompat.REPEAT_MODE_ALL -> "Repeat All"
                                 else -> "Repeat Off"
                             },
-                            tint = if (isRepeatActive) theme.accentColor else outputPillText,
+                            tint = repeatTint,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -394,7 +408,7 @@ fun MusicExpandedView(
                         .clip(RoundedCornerShape(8.dp))
                         .background(collapseBg)
                         .then(if (theme.isGlassmorphic) Modifier.border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(8.dp)) else if (theme.isInverted) Modifier.border(1.dp, Color(0xFFCCCCCC), RoundedCornerShape(8.dp)) else Modifier)
-                        .clickable { onCollapse() }
+                        .tactileClickable(hapticFeedback = true) { onCollapse() }
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Text(
@@ -568,48 +582,32 @@ fun MusicExpandedView(
                         activeColor = Color.White
                     )
                 } else {
-                    val haptic = LocalHapticFeedback.current
-                    var lastHapticTick by remember { mutableStateOf(0f) }
+                    val scrubberColor = if (theme == com.nothing.island.ai.ui.theme.IslandSignatureTheme.TAPE_DECK) {
+                        Color(0xFFD71921)
+                    } else {
+                        accentColor
+                    }
 
-                    Slider(
+                    NothingAnimatedSlider(
                         value = if (isUserScrubbing) scrubFraction else sliderPosition,
                         onValueChange = { frac ->
                             isUserScrubbing = true
                             scrubFraction = frac
-                            // Haptic tick at ~5% intervals during scrub
-                            if (trackState.durationMs > 0L) {
-                                val tickInterval = 0.05f
-                                if (kotlin.math.abs(frac - lastHapticTick) >= tickInterval) {
-                                    lastHapticTick = frac
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            }
                         },
                         onValueChangeFinished = {
                             isUserScrubbing = false
                             val targetMs = (scrubFraction * trackState.durationMs).toLong()
                             onSeekTo(targetMs)
                         },
+                        valueRange = 0f..1f,
                         enabled = trackState.durationMs > 0L && trackState.canSeek && !trackState.isHistorical,
+                        activeColor = scrubberColor,
+                        inactiveTrackColor = Color(0xFF262626),
+                        thumbColor = scrubberColor,
+                        hapticStepFraction = 0.05f,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(18.dp)
-                            .pointerInput(Unit) {
-                                // Tap-to-seek on progress bar
-                                detectTapGestures(onTap = { offset: androidx.compose.ui.geometry.Offset ->
-                                    if (trackState.durationMs > 0L && trackState.canSeek && !trackState.isHistorical) {
-                                        val frac = (offset.x / this.size.width).coerceIn(0f, 1f)
-                                        val targetMs = (frac * trackState.durationMs).toLong()
-                                        onSeekTo(targetMs)
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                })
-                            },
-                        colors = SliderDefaults.colors(
-                            thumbColor = if (theme == com.nothing.island.ai.ui.theme.IslandSignatureTheme.TAPE_DECK) Color(0xFFD71921) else accentColor,
-                            activeTrackColor = if (theme == com.nothing.island.ai.ui.theme.IslandSignatureTheme.TAPE_DECK) Color(0xFFD71921) else accentColor,
-                            inactiveTrackColor = Color(0xFF262626)
-                        )
+                            .height(20.dp)
                     )
                 }
             }
@@ -637,7 +635,7 @@ fun MusicExpandedView(
                             .clip(RoundedCornerShape(14.dp))
                             .background(buttonBg)
                             .then(if (buttonBorder != Color.Transparent) Modifier.border(1.dp, buttonBorder, RoundedCornerShape(14.dp)) else Modifier)
-                            .clickable(enabled = canRewind) {
+                            .tactileClickable(enabled = canRewind, pressedScale = 0.90f, hapticFeedback = true) {
                                 val target = (displayPositionMs - 10000L).coerceAtLeast(0L)
                                 onSeekTo(target)
                             },
@@ -653,7 +651,7 @@ fun MusicExpandedView(
                     }
                 }
 
-                val playPauseBg = when {
+                val targetPlayPauseBg = when {
                     trackState.isPlaying -> Color(0xFFD71921)
                     theme == com.nothing.island.ai.ui.theme.IslandSignatureTheme.GLYPH_ARC -> Color(0xFF1C1C1C)
                     theme == com.nothing.island.ai.ui.theme.IslandSignatureTheme.HIGH_CONTRAST_INVERTED -> Color(0xFF000000)
@@ -661,7 +659,12 @@ fun MusicExpandedView(
                     theme.isGlassmorphic -> Color(0xB3333333)
                     else -> NothingWhite
                 }
-                val playPauseIconColor = when {
+                val playPauseBg by animateColorAsState(
+                    targetValue = targetPlayPauseBg,
+                    animationSpec = tween(200),
+                    label = "PlayPauseBg",
+                )
+                val targetPlayPauseIconColor = when {
                     trackState.isPlaying -> NothingWhite
                     theme == com.nothing.island.ai.ui.theme.IslandSignatureTheme.GLYPH_ARC -> Color.White
                     theme == com.nothing.island.ai.ui.theme.IslandSignatureTheme.HIGH_CONTRAST_INVERTED -> Color.White
@@ -669,6 +672,11 @@ fun MusicExpandedView(
                     theme.isGlassmorphic -> Color.White
                     else -> NothingBlack
                 }
+                val playPauseIconColor by animateColorAsState(
+                    targetValue = targetPlayPauseIconColor,
+                    animationSpec = tween(200),
+                    label = "PlayPauseIcon",
+                )
 
                 // Previous button
                 Box(
@@ -678,7 +686,7 @@ fun MusicExpandedView(
                         .clip(RoundedCornerShape(16.dp))
                         .background(buttonBg)
                         .then(if (buttonBorder != Color.Transparent) Modifier.border(1.dp, buttonBorder, RoundedCornerShape(16.dp)) else Modifier)
-                        .clickable(enabled = canSkipPrev) {
+                        .tactileClickable(enabled = canSkipPrev, pressedScale = 0.90f, hapticFeedback = true) {
                             onSkipPrevious()
                         },
                     contentAlignment = Alignment.Center
@@ -700,7 +708,7 @@ fun MusicExpandedView(
                         .clip(RoundedCornerShape(23.dp))
                         .background(playPauseBg)
                         .then(if (buttonBorder != Color.Transparent) Modifier.border(1.5.dp, buttonBorder, RoundedCornerShape(23.dp)) else Modifier)
-                        .clickable(enabled = canTogglePlayPause) {
+                        .tactileClickable(enabled = canTogglePlayPause, pressedScale = 0.88f, hapticFeedback = true) {
                             onPlayPause()
                         },
                     contentAlignment = Alignment.Center
@@ -721,7 +729,7 @@ fun MusicExpandedView(
                         .clip(RoundedCornerShape(16.dp))
                         .background(buttonBg)
                         .then(if (buttonBorder != Color.Transparent) Modifier.border(1.dp, buttonBorder, RoundedCornerShape(16.dp)) else Modifier)
-                        .clickable(enabled = trackState.canSkipNext && !trackState.isHistorical) {
+                        .tactileClickable(enabled = trackState.canSkipNext && !trackState.isHistorical, pressedScale = 0.90f, hapticFeedback = true) {
                             onSkipNext()
                         },
                     contentAlignment = Alignment.Center
@@ -743,7 +751,7 @@ fun MusicExpandedView(
                             .clip(RoundedCornerShape(14.dp))
                             .background(buttonBg)
                             .then(if (buttonBorder != Color.Transparent) Modifier.border(1.dp, buttonBorder, RoundedCornerShape(14.dp)) else Modifier)
-                            .clickable(enabled = canFastForward) {
+                            .tactileClickable(enabled = canFastForward, pressedScale = 0.90f, hapticFeedback = true) {
                                 val target = (displayPositionMs + 10000L).coerceAtMost(trackState.durationMs)
                                 onSeekTo(target)
                             },

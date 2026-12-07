@@ -404,16 +404,14 @@ fun MusicStyleStudio(
                     fontWeight = FontWeight.Bold
                 )
             }
-            Slider(
+            NothingAnimatedSlider(
                 value = workingPrefs.animationSpeed,
                 onValueChange = { workingPrefs = workingPrefs.copy(animationSpeed = it) },
                 valueRange = 0.5f..2.0f,
                 steps = 6,
-                colors = SliderDefaults.colors(
-                    thumbColor = activeAccent,
-                    activeTrackColor = activeAccent,
-                    inactiveTrackColor = Color(0xFF262626)
-                )
+                activeColor = activeAccent,
+                inactiveTrackColor = Color(0xFF262626),
+                thumbColor = activeAccent,
             )
 
             Row(
@@ -435,16 +433,14 @@ fun MusicStyleStudio(
                     fontWeight = FontWeight.Bold
                 )
             }
-            Slider(
+            NothingAnimatedSlider(
                 value = workingPrefs.animationIntensity,
                 onValueChange = { workingPrefs = workingPrefs.copy(animationIntensity = it) },
                 valueRange = 0.5f..1.5f,
                 steps = 4,
-                colors = SliderDefaults.colors(
-                    thumbColor = activeAccent,
-                    activeTrackColor = activeAccent,
-                    inactiveTrackColor = Color(0xFF262626)
-                )
+                activeColor = activeAccent,
+                inactiveTrackColor = Color(0xFF262626),
+                thumbColor = activeAccent,
             )
 
             Row(
@@ -466,16 +462,14 @@ fun MusicStyleStudio(
                     fontWeight = FontWeight.Bold
                 )
             }
-            Slider(
+            NothingAnimatedSlider(
                 value = workingPrefs.glowIntensity,
                 onValueChange = { workingPrefs = workingPrefs.copy(glowIntensity = it) },
                 valueRange = 0.0f..1.0f,
                 steps = 5,
-                colors = SliderDefaults.colors(
-                    thumbColor = activeAccent,
-                    activeTrackColor = activeAccent,
-                    inactiveTrackColor = Color(0xFF262626)
-                )
+                activeColor = activeAccent,
+                inactiveTrackColor = Color(0xFF262626),
+                thumbColor = activeAccent,
             )
 
             Row(
@@ -568,16 +562,14 @@ fun MusicStyleStudio(
                         fontWeight = FontWeight.Bold
                     )
                 }
-                Slider(
+                NothingAnimatedSlider(
                     value = workingPrefs.autoExpandDurationSeconds,
                     onValueChange = { workingPrefs = workingPrefs.copy(autoExpandDurationSeconds = it) },
                     valueRange = 2.0f..10.0f,
                     steps = 8,
-                    colors = SliderDefaults.colors(
-                        thumbColor = activeAccent,
-                        activeTrackColor = activeAccent,
-                        inactiveTrackColor = Color(0xFF262626)
-                    )
+                    activeColor = activeAccent,
+                    inactiveTrackColor = Color(0xFF262626),
+                    thumbColor = activeAccent,
                 )
             }
         }
@@ -595,7 +587,7 @@ fun MusicStyleStudio(
                     .clip(RoundedCornerShape(8.dp))
                     .background(NothingDarkGray)
                     .border(1.dp, NothingBorder, RoundedCornerShape(8.dp))
-                    .clickable {
+                    .tactileClickable(pressedScale = 0.94f, hapticFeedback = true) {
                         workingPrefs = MusicPreferences.DEFAULTS
                         onRestoreDefaults()
                     }

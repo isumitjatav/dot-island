@@ -1,11 +1,15 @@
 package com.nothing.island.ai.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,16 +20,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -57,6 +62,26 @@ fun NothingStepperSlider(
     val haptic = LocalHapticFeedback.current
     val canDecrement = enabled && value > valueRange.start
     val canIncrement = enabled && value < valueRange.endInclusive
+    var isSliderInteracting by remember { mutableStateOf(false) }
+
+    val badgeScale by animateFloatAsState(
+        targetValue = if (isSliderInteracting) 1.08f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "StepperBadgeScale",
+    )
+    val badgeBg by animateColorAsState(
+        targetValue = if (isSliderInteracting) activeColor.copy(alpha = 0.22f) else NothingTokens.NothingSurfaceMedium,
+        animationSpec = tween(durationMillis = 150),
+        label = "StepperBadgeBg",
+    )
+    val badgeBorder by animateColorAsState(
+        targetValue = if (isSliderInteracting) activeColor else NothingTokens.NothingBorderSubtle,
+        animationSpec = tween(durationMillis = 150),
+        label = "StepperBadgeBorder",
+    )
 
     Column(
         modifier = modifier.fillMaxWidth()
@@ -82,9 +107,13 @@ fun NothingStepperSlider(
                 if (formattedValue != null) {
                     Box(
                         modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = badgeScale
+                                scaleY = badgeScale
+                            }
                             .clip(RoundedCornerShape(4.dp))
-                            .background(NothingTokens.NothingSurfaceMedium)
-                            .border(1.dp, NothingTokens.NothingBorderSubtle, RoundedCornerShape(4.dp))
+                            .background(badgeBg)
+                            .border(1.dp, badgeBorder, RoundedCornerShape(4.dp))
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
@@ -116,28 +145,17 @@ fun NothingStepperSlider(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Center Slider Track
+            // Center Animated Slider Track
             Box(
                 modifier = Modifier.weight(1f)
             ) {
-                Slider(
+                NothingAnimatedSlider(
                     value = value,
-                    onValueChange = { newVal ->
-                        if (newVal != value) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onValueChange(newVal)
-                        }
-                    },
+                    onValueChange = onValueChange,
                     valueRange = valueRange,
                     enabled = enabled,
-                    colors = SliderDefaults.colors(
-                        thumbColor = NothingTokens.NothingTextPrimary,
-                        activeTrackColor = activeColor,
-                        inactiveTrackColor = NothingTokens.NothingSurfaceHighest,
-                        disabledThumbColor = NothingTokens.NothingTextDisabled,
-                        disabledActiveTrackColor = NothingTokens.NothingSurfaceMedium,
-                        disabledInactiveTrackColor = NothingTokens.NothingSurfaceLow
-                    )
+                    activeColor = activeColor,
+                    onInteractionActiveChanged = { isSliderInteracting = it },
                 )
             }
 
@@ -168,11 +186,27 @@ fun NothingStepperButton(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
 
     val backgroundColor by animateColorAsState(
-        targetValue = if (enabled) NothingTokens.NothingSurfaceMedium else NothingTokens.NothingSurfaceLow,
-        animationSpec = tween(durationMillis = 150),
+        targetValue = when {
+            !enabled -> NothingTokens.NothingSurfaceLow
+            isPressed -> NothingTokens.NothingSurfaceHighest
+            else -> NothingTokens.NothingSurfaceMedium
+        },
+        animationSpec = tween(durationMillis = 120),
         label = "StepperBg"
+    )
+
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> Color.Transparent
+            isPressed -> NothingTokens.NothingRed
+            else -> NothingTokens.NothingBorderSubtle
+        },
+        animationSpec = tween(durationMillis = 120),
+        label = "StepperBorder"
     )
 
     val contentColor by animateColorAsState(
@@ -184,16 +218,21 @@ fun NothingStepperButton(
     Box(
         modifier = modifier
             .size(36.dp)
+            .pressScale(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                pressedScale = 0.88f,
+            )
             .clip(RoundedCornerShape(NothingTokens.ControlRadius))
             .background(backgroundColor)
             .border(
                 width = 1.dp,
-                color = if (enabled) NothingTokens.NothingBorderSubtle else Color.Transparent,
+                color = borderColor,
                 shape = RoundedCornerShape(NothingTokens.ControlRadius)
             )
             .semantics { role = Role.Button }
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 enabled = enabled
             ) {

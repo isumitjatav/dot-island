@@ -108,10 +108,17 @@ class IslandStateRepository(
                 val presentation = derivePresentationDetails(event)
                 val isEarbudEvent = event is IslandEvent.BluetoothDeviceConnected ||
                     event is IslandEvent.BluetoothDeviceDisconnected
+                val shouldAutoCollapseFromFallback = current.isAutoExpanded &&
+                    current.expandedViewType == ExpandedViewType.NOTIFICATION_FOCUSED &&
+                    event !is IslandEvent.NotificationPosted &&
+                    event !is IslandEvent.IncomingCallRinging &&
+                    event !is IslandEvent.CallConnected &&
+                    event !is IslandEvent.CallEnded
 
                 current.copy(
-                    // Earbud connection events are strictly compact pills and must never stay/open in EXPANDED mode
-                    mode = if (isEarbudEvent) IslandMode.COLLAPSED else current.mode,
+                    // Earbud events are compact-only; expiring auto-expanded notification back into
+                    // a lower-priority fallback (e.g. Media) must also collapse back to the pill.
+                    mode = if (isEarbudEvent || shouldAutoCollapseFromFallback) IslandMode.COLLAPSED else current.mode,
                     activeEvent = event,
                     activePriority = priority,
                     presentationId = presentationId,
@@ -119,7 +126,8 @@ class IslandStateRepository(
                     subtitle = presentation.subtitle,
                     statusText = presentation.statusText,
                     timeoutDeadlineMs = deadline,
-                    isAutoExpanded = if (isEarbudEvent) false else current.isAutoExpanded,
+                    selectedNotificationKey = if (shouldAutoCollapseFromFallback) null else current.selectedNotificationKey,
+                    isAutoExpanded = if (isEarbudEvent || shouldAutoCollapseFromFallback) false else current.isAutoExpanded,
                 )
             }
         }
