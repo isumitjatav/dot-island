@@ -101,6 +101,10 @@ object CallController {
         _telecomState.value = InCallTelecomState.IDLE
     }
 
+    fun syncRecordingState(recording: Boolean) {
+        _isRecording.value = recording
+    }
+
     fun canControlCalls(context: Context): Boolean =
         ContextCompat.checkSelfPermission(
             context,
@@ -334,16 +338,40 @@ object CallController {
         }
     }
 
-    fun toggleRecord(context: Context): Boolean {
-        val nextRecording = !_isRecording.value
-        if (CallActionRegistry.toggleRecord(context)) {
-            _isRecording.value = nextRecording
-            Log.d(TAG, "Record toggled via Dialer PendingIntent -> optimistic $nextRecording")
-            return nextRecording
+    fun setAudioRoute(context: Context, route: Int) {
+        val inCall = IslandInCallService.instance
+        if (inCall != null && inCall.hasActiveCalls()) {
+            inCall.setAudioRouteExplicit(route)
+            _isSpeakerOn.value = (route == android.telecom.CallAudioState.ROUTE_SPEAKER)
+            return
         }
-        Log.d(TAG, "No Dialer Record PendingIntent exposed; bringing call screen forward")
-        openInCallScreen(context)
-        return _isRecording.value
+        val wantSpeaker = route == android.telecom.CallAudioState.ROUTE_SPEAKER
+        if (wantSpeaker != isSpeakerOn(context)) {
+            toggleSpeaker(context)
+        }
+    }
+
+    fun toggleRecord(
+        context: Context,
+        callerName: String? = null,
+        phoneNumber: String? = null,
+    ): Boolean {
+        if (CallRecordingManager.state.value.isRecording) {
+            CallRecordingManager.stopRecording(context)
+            _isRecording.value = false
+            return false
+        }
+        val state = _telecomState.value
+        val started = CallRecordingManager.startRecording(
+            context = context,
+            callerName = callerName ?: state.callerName.takeIf { it.isNotBlank() },
+            phoneNumber = phoneNumber ?: state.callerNumber.takeIf { it.isNotBlank() },
+        )
+        _isRecording.value = started
+        if (!started) {
+            Log.d(TAG, "Silent call recording did not start: ${CallRecordingManager.state.value.lastError}")
+        }
+        return started
     }
 
     @SuppressLint("MissingPermission")

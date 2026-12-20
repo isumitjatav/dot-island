@@ -370,7 +370,6 @@ fun IslandOverlayView(
     val isEarbudEvent = activeEvent is IslandEvent.BluetoothDeviceConnected ||
             activeEvent is IslandEvent.BluetoothDeviceDisconnected
     val isExpanded = state.mode == IslandMode.EXPANDED && !isEarbudEvent
-    val accentColor = Color(preferences.accentColorHex)
     val signatureTheme = remember(preferences.presetName) {
         com.nothing.island.ai.ui.theme.IslandSignatureTheme.resolve(preferences.presetName)
     }
@@ -388,6 +387,7 @@ fun IslandOverlayView(
     val isMuted by com.nothing.island.ai.telephony.CallController.isMuted.collectAsState()
     val isOnHold by com.nothing.island.ai.telephony.CallController.isOnHold.collectAsState()
     val isRecording by com.nothing.island.ai.telephony.CallController.isRecording.collectAsState()
+    val recordingState by com.nothing.island.ai.telephony.CallRecordingManager.state.collectAsState()
     val telecomState by com.nothing.island.ai.telephony.CallController.telecomState.collectAsState()
 
     val activeCallIdentity = when (activeEvent) {
@@ -423,7 +423,13 @@ fun IslandOverlayView(
         Unit
     }
     val onToggleRecord = {
-        com.nothing.island.ai.telephony.CallController.toggleRecord(context)
+        val currentCallName = (activeEvent as? IslandEvent.CallConnected)?.callerDisplayName
+            ?: telecomState.callerName.takeIf { it.isNotBlank() }
+        com.nothing.island.ai.telephony.CallController.toggleRecord(
+            context = context,
+            callerName = currentCallName,
+            phoneNumber = telecomState.callerNumber,
+        )
         Unit
     }
     val onOpenDialerScreen = {
@@ -511,6 +517,35 @@ fun IslandOverlayView(
             activeEvent is IslandEvent.DndStateChanged ||
             activeEvent is IslandEvent.BatteryThresholdWarning ||
             activeEvent is IslandEvent.DeviceUnlocked)
+
+    val dynamicEventAccent = when {
+        currentTrack.isPlaying && musicPreferences.useAdaptiveAccent && currentTrack.dominantColor != null ->
+            currentTrack.dominantColor
+        currentTrack.isPlaying -> Color(musicPreferences.accentColorHex)
+        batteryState.isCharging || isBatteryActive -> Color(0xFF30D158)
+        activeEvent is IslandEvent.IncomingCallRinging || activeEvent is IslandEvent.MissedCall -> Color(0xFFD71920)
+        activeEvent is IslandEvent.CallConnected -> Color(0xFF30D158)
+        isEarbudEvent -> Color(0xFFD71920)
+        else -> null
+    }
+    val pillStyle = remember(
+        preferences.pillTheme,
+        preferences.appTheme,
+        preferences.syncPillAccentWithAppTheme,
+        preferences.accentColorHex,
+        dynamicEventAccent,
+        signatureTheme
+    ) {
+        com.nothing.island.ai.ui.theme.PillThemeResolver.resolve(
+            pillTheme = preferences.pillTheme,
+            appTheme = preferences.appTheme,
+            syncPillAccentWithAppTheme = preferences.syncPillAccentWithAppTheme,
+            customAccentHex = preferences.accentColorHex,
+            dynamicEventAccent = dynamicEventAccent,
+            fallbackSignatureTheme = signatureTheme
+        )
+    }
+    val accentColor = pillStyle.accentColor
 
     // Unified Target Dimensions (simultaneously driving width, height, and corner radius)
     val targetWidth: Dp
@@ -676,18 +711,10 @@ fun IslandOverlayView(
         }
     }
 
-    val rawPillBgHex = preferences.pillBackgroundColorHex
-    val capsuleBgColor = when (signatureTheme) {
-        com.nothing.island.ai.ui.theme.IslandSignatureTheme.HIGH_CONTRAST_INVERTED -> Color(0xFFF2F2F2)
-        com.nothing.island.ai.ui.theme.IslandSignatureTheme.GLASSMORPHIC_FROSTED -> Color(0xD6222222)
-        com.nothing.island.ai.ui.theme.IslandSignatureTheme.TAPE_DECK -> Color(0xFF1E1E1E)
-        else -> if (rawPillBgHex == 0L || (rawPillBgHex and 0xFF000000L) == 0L) NothingBlack else Color(rawPillBgHex)
-    }
+    val capsuleBgColor = pillStyle.backgroundColor
     val capsuleBorderColor = when {
         !isExpanded && isEarbudEvent -> Color(0xFFD71921)
-        signatureTheme.isGlassmorphic -> Color(0x45FFFFFF)
-        signatureTheme.isInverted -> Color(0xFFD0D0D0)
-        else -> signatureTheme.borderColor
+        else -> pillStyle.borderColor
     }
 
     val isChargingPillVisible = batteryState.isCharging && batteryPreferences.chargingAnimationEnabled && !currentTrack.isPlaying
@@ -732,6 +759,7 @@ fun IslandOverlayView(
 
     androidx.compose.runtime.CompositionLocalProvider(
         com.nothing.island.ai.ui.theme.LocalIslandTheme provides signatureTheme,
+        com.nothing.island.ai.ui.theme.LocalResolvedPillStyle provides pillStyle,
         com.nothing.island.ai.ui.components.LocalExpandedNotchConfig provides expandedNotchConfig,
         com.nothing.island.ai.ui.components.LocalIslandCutoutType provides preferences.cutoutType,
     ) {
@@ -827,6 +855,16 @@ fun IslandOverlayView(
                     )
                 }
 
+            val isIdleCompactPill = !isExpanded &&
+                !isDualPill &&
+                !isCallActive &&
+                !isEarbudEvent &&
+                !isSystemAlertActive &&
+                activeNotification == null &&
+                !currentTrack.isPlaying &&
+                !isBatteryActive &&
+                !(batteryState.isCharging && batteryPreferences.chargingAnimationEnabled)
+
             Box(
                 modifier = Modifier
                     .zIndex(com.nothing.island.ai.ui.components.ChibiStageMetrics.CAPSULE_Z_INDEX)
@@ -852,20 +890,21 @@ fun IslandOverlayView(
                         translationY = dragTranslationY.value
                     }
                     .size(width = animatedWidth, height = animatedHeight)
-                    .clip(outerCapsuleShape)
-                    .background(capsuleBgColor)
-                    .border(
-                        width = 1.dp,
-                        color = if (isExpanded && state.expandedViewType != ExpandedViewType.CALL) {
-                            Color.Transparent
+                    .then(
+                        if (isIdleCompactPill) {
+                            com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+                                modifier = Modifier,
+                                style = pillStyle,
+                                shape = outerCapsuleShape,
+                                showActiveGlyphDot = false,
+                            )
                         } else {
-                            capsuleBorderColor
-                        },
-                        shape = outerCapsuleShape,
+                            Modifier.clip(outerCapsuleShape)
+                        }
                     ),
                 contentAlignment = Alignment.TopCenter
             ) {
-                // Signature Theme Compact Decorations
+                // Signature Theme Compact Decorations (strictly inside clipped pill bounds; no outer glow bleed)
                 if (!isExpanded) {
                     when (signatureTheme) {
                         com.nothing.island.ai.ui.theme.IslandSignatureTheme.GLYPH_ARC -> {
@@ -1112,7 +1151,7 @@ fun IslandOverlayView(
                                     .fillMaxSize()
                                     .islandProgressBorder(
                                         shape = pillShape,
-                                        baseBorderColor = capsuleBorderColor,
+                                        baseBorderColor = Color.Transparent,
                                         progressState = downloadState,
                                         progress = downloadProg,
                                         maxProgress = downloadMax,
@@ -1399,8 +1438,16 @@ fun IslandOverlayView(
                             onToggleMute = onToggleMute,
                             isOnHold = isOnHold,
                             onToggleHold = onToggleHold,
-                            isRecording = isRecording,
+                            isRecording = recordingState.isRecording || isRecording,
                             onToggleRecord = onToggleRecord,
+                            showRecordControl = callPrefs.callRecordingOptIn,
+                            recordingElapsedSeconds = recordingState.elapsedSeconds,
+                            recordingErrorMessage = recordingState.lastError,
+                            hasBluetoothRoute = telecomState.hasBluetoothRoute,
+                            audioRoute = telecomState.audioRoute,
+                            onSelectAudioRoute = { route ->
+                                com.nothing.island.ai.telephony.CallController.setAudioRoute(context, route)
+                            },
                             onOpenDialerScreen = onOpenDialerScreen,
                             onAddCall = {
                                 com.nothing.island.ai.telephony.CallController.addCall(context)
@@ -1581,15 +1628,15 @@ fun DashboardCard(
     }
 
     val theme = com.nothing.island.ai.ui.theme.LocalIslandTheme.current
-    val cardBg = theme.pillBackgroundColor
-    val cardBorder = theme.borderColor
+    val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .clip(cardShape)
-            .background(cardBg)
-            .border(width = 1.dp, color = cardBorder, shape = cardShape)
+        modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+            modifier = modifier.fillMaxSize(),
+            style = pillStyle,
+            shape = cardShape,
+            showActiveGlyphDot = true,
+        )
     ) {
         Column(
             modifier = Modifier
@@ -1654,7 +1701,7 @@ fun DashboardCard(
                     Column {
                         Text(
                             text = currentTimeText,
-                            color = theme.textColorPrimary,
+                            color = pillStyle.textPrimary,
                             fontSize = 22.sp,
                             fontFamily = theme.displayFont,
                             fontWeight = theme.displayFontWeight,
@@ -1662,7 +1709,7 @@ fun DashboardCard(
                         )
                         Text(
                             text = currentDateText,
-                            color = theme.textColorSecondary,
+                            color = pillStyle.textSecondary,
                             fontSize = 10.sp,
                             fontFamily = theme.bodyFont,
                             fontWeight = FontWeight.Medium
@@ -1673,7 +1720,7 @@ fun DashboardCard(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(NothingDarkGray)
+                            .background(pillStyle.surfaceColor)
                             .tactileClickable(hapticFeedback = true) {
                                 Log.d("IslandTouch", "Dashboard COLLAPSE button clicked")
                                 onCollapse()
@@ -1682,7 +1729,7 @@ fun DashboardCard(
                     ) {
                         Text(
                             text = "COLLAPSE",
-                            color = NothingWhite,
+                            color = pillStyle.textPrimary,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
@@ -1696,19 +1743,16 @@ fun DashboardCard(
             // 3. Body: Recent Notifications Preview Section
             // Strictly bounded with weight(1f) to prevent content clipping or infinite-height conflicts
             val recentAlertsBg = when {
-                theme.isInverted -> Color(0xFFE4E4E4)
-                theme.isGlassmorphic -> Color(0xB3333333)
-                else -> NothingDarkGray
+                pillStyle.isLightSurface || theme.isInverted -> Color(0xFFE4E4E8)
+                pillStyle.isFrostedGlass || theme.isGlassmorphic -> Color(0xA628282E)
+                else -> pillStyle.surfaceColor
             }
             val recentAlertsBorder = when {
-                theme.isInverted -> Color(0xFFCCCCCC)
-                theme.isGlassmorphic -> Color(0x28FFFFFF)
+                pillStyle.isLightSurface || theme.isInverted -> Color(0x26000000)
+                pillStyle.isFrostedGlass || theme.isGlassmorphic -> Color(0x28FFFFFF)
                 else -> Color.Transparent
             }
-            val alertsHeaderColor = when {
-                theme.isInverted -> Color(0xFF000000)
-                else -> NothingMutedText
-            }
+            val alertsHeaderColor = pillStyle.textSecondary
 
             Column(
                 modifier = Modifier

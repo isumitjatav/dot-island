@@ -185,4 +185,97 @@ class SystemHeadsUpControllerUnitTest {
         val generalIntent = controller.createGeneralNotificationSettingsIntent()
         assertNotNull(generalIntent)
     }
+
+    @Test
+    fun testSyncDesiredMuteStateReAppliesMuteAfterReconnect() {
+        val context = createMockContext()
+        var settingValue = 1 // Restored while accessibility was temporarily off
+        val writtenValues = mutableListOf<Int>()
+
+        val controller = SystemHeadsUpController(
+            context = context,
+            permissionChecker = { true },
+            settingsReader = { settingValue },
+            settingsWriter = { _, value ->
+                settingValue = value
+                writtenValues.add(value)
+                true
+            }
+        )
+
+        val muted = controller.syncDesiredMuteState(desiredMuted = true)
+
+        assertTrue("syncDesiredMuteState should re-mute when desiredMuted is true", muted)
+        assertEquals(listOf(0), writtenValues)
+        assertTrue(controller.isSystemHeadsUpMuted())
+    }
+
+    @Test
+    fun testSyncDesiredMuteStateNoOpsWhenDesiredFalseOrAlreadyMuted() {
+        val context = createMockContext()
+        var settingValue = 0
+        var writeCount = 0
+
+        val controller = SystemHeadsUpController(
+            context = context,
+            permissionChecker = { true },
+            settingsReader = { settingValue },
+            settingsWriter = { _, value ->
+                settingValue = value
+                writeCount++
+                true
+            }
+        )
+
+        assertTrue(controller.syncDesiredMuteState(desiredMuted = true))
+        assertEquals("Should not rewrite when already muted (0)", 0, writeCount)
+
+        assertFalse(controller.syncDesiredMuteState(desiredMuted = false))
+        assertEquals("Should not alter setting when desiredMuted is false", 0, writeCount)
+    }
+
+    @Test
+    fun testRestoreSystemHeadsUpIfNoHostActivePreservesMuteWhenAnotherHostIsActive() {
+        val context = createMockContext()
+        var settingValue = 0
+        var writeCount = 0
+
+        val controller = SystemHeadsUpController(
+            context = context,
+            permissionChecker = { true },
+            settingsReader = { settingValue },
+            settingsWriter = { _, value ->
+                settingValue = value
+                writeCount++
+                true
+            }
+        )
+
+        assertFalse(
+            controller.restoreSystemHeadsUpIfNoHostActive(
+                isAccessibilityActive = false,
+                isOverlayServiceActive = true
+            )
+        )
+        assertEquals("Mute must stay intact while OverlayService remains active", 0, settingValue)
+        assertEquals(0, writeCount)
+
+        assertFalse(
+            controller.restoreSystemHeadsUpIfNoHostActive(
+                isAccessibilityActive = true,
+                isOverlayServiceActive = false
+            )
+        )
+        assertEquals("Mute must stay intact while Accessibility remains active", 0, settingValue)
+        assertEquals(0, writeCount)
+
+        assertTrue(
+            controller.restoreSystemHeadsUpIfNoHostActive(
+                isAccessibilityActive = false,
+                isOverlayServiceActive = false
+            )
+        )
+        assertEquals("Should restore heads-up to 1 only when all overlay hosts are off", 1, settingValue)
+        assertEquals(1, writeCount)
+    }
 }

@@ -106,6 +106,10 @@ class CallerPhotoResolver(
     companion object {
         private val sharedCache = BoundedLruCache<Bitmap>(24)
 
+        fun invalidateCache() {
+            sharedCache.clear()
+        }
+
         fun normalizePhoneLookupInput(raw: String?): String? {
             if (raw.isNullOrBlank()) return null
             val trimmed = raw.trim()

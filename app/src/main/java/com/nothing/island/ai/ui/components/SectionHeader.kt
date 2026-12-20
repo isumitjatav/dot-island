@@ -17,16 +17,16 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nothing.island.ai.ui.theme.NothingElevatedSurface
-import com.nothing.island.ai.ui.theme.NothingMutedText
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 
 @Composable
 fun SectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     badgeText: String? = null,
-    badgeColor: Color = NothingMutedText
+    badgeColor: Color = LocalAppTheme.current.textMuted
 ) {
+    val appTheme = LocalAppTheme.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -36,7 +36,7 @@ fun SectionHeader(
     ) {
         Text(
             text = title,
-            color = NothingMutedText,
+            color = appTheme.textMuted,
             fontSize = 11.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
@@ -47,7 +47,7 @@ fun SectionHeader(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(NothingElevatedSurface)
+                    .background(appTheme.elevatedSurface)
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text(

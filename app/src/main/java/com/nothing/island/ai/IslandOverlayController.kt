@@ -830,11 +830,28 @@ class IslandOverlayController private constructor(private val appContext: Contex
         private set
 
     @Volatile
+    private var isNothingSystemGameMode: Boolean = false
+    private var nothingGameModeObserver: android.database.ContentObserver? = null
+
+    @Volatile
     var isHiddenBySystemShade: Boolean = false
+        private set
+
+    @Volatile
+    var isUserPaused: Boolean = false
         private set
 
     private val isOverlayHidden: Boolean
         get() = isHiddenByGameMode || isHiddenBySystemShade
+
+    fun setUserPaused(paused: Boolean) {
+        mainHandler.post {
+            isUserPaused = paused
+            if (paused) {
+                detachAccessibilityOverlay(handOverToApplicationOverlay = false)
+            }
+        }
+    }
 
     private val componentCallbacks = object : ComponentCallbacks2 {
         override fun onConfigurationChanged(newConfig: Configuration) {
@@ -951,6 +968,10 @@ class IslandOverlayController private constructor(private val appContext: Contex
      */
     fun attachAccessibilityOverlay(service: AccessibilityService) {
         mainHandler.post {
+            if (isUserPaused) {
+                Log.i(TAG, "Skipping accessibility overlay attach while explicitly paused by user.")
+                return@post
+            }
             if (isAttached) {
                 Log.w(TAG, "Overlay is already attached. Detaching existing window before attaching accessibility overlay.")
                 detachInternal()
@@ -1361,11 +1382,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
                 this.isAttached = true
                 isOverlayActive = true
 
-                if (isHiddenByGameMode) {
-                    rootContainer.visibility = View.GONE
-                    params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                    try { wm.updateViewLayout(rootContainer, params) } catch (_: Exception) {}
-                }
+                syncInitialGameModeOnAttach(rootContainer, params, wm)
 
                 Log.i(TAG, "Nothing Island Accessibility Overlay attached successfully at Layer 24000 (y=$topMarginPx px, 124dp x 36dp).")
             } catch (e: Exception) {
@@ -1785,11 +1802,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
                 this.isAttached = true
                 isOverlayActive = true
 
-                if (isHiddenByGameMode) {
-                    rootContainer.visibility = View.GONE
-                    params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                    try { wm.updateViewLayout(rootContainer, params) } catch (_: Exception) {}
-                }
+                syncInitialGameModeOnAttach(rootContainer, params, wm)
 
                 Log.i(TAG, "Nothing Island Application Overlay attached successfully at Layer 21000.")
             } catch (e: Exception) {
@@ -2081,6 +2094,11 @@ class IslandOverlayController private constructor(private val appContext: Contex
             autoExpandJob = null
             batteryAutoExpandJob?.cancel()
             batteryAutoExpandJob = null
+            val shouldHide = computeShouldHideForGameMode()
+            if (isHiddenByGameMode != shouldHide) {
+                isHiddenByGameMode = shouldHide
+                applyCombinedOverlayVisibility(reason = if (shouldHide) "game_hide(expandCall)" else "game_restore(expandCall)")
+            }
             repository.expandCall()
         }
     }
@@ -2242,11 +2260,13 @@ class IslandOverlayController private constructor(private val appContext: Contex
         }
 
         val nextGameHidden = computeShouldHideForGameMode(state, prefs, CallController.telecomState.value)
+        if (nextGameHidden && state.mode == IslandMode.EXPANDED) {
+            autoExpandJob?.cancel()
+            batteryAutoExpandJob?.cancel()
+            repository.collapse()
+        }
         if (isHiddenByGameMode != nextGameHidden) {
             isHiddenByGameMode = nextGameHidden
-            if (nextGameHidden && state.mode == IslandMode.EXPANDED) {
-                repository.collapse()
-            }
         }
 
         val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -2318,13 +2338,97 @@ class IslandOverlayController private constructor(private val appContext: Contex
     // GAME MODE AUTO-HIDE & FOREGROUND DETECTION
     // =========================================================================
 
+    private fun readNothingGameModeSetting(): Boolean {
+        return try {
+            android.provider.Settings.Secure.getInt(
+                appContext.contentResolver,
+                "nt_game_mode_gaming",
+                0
+            ) == 1
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun clearStaleLauncherIfSystemGameActive() {
+        val pkg = currentForegroundPackage ?: return
+        if (isNothingSystemGameMode && gameModeDetector.isLauncher(pkg)) {
+            currentForegroundPackage = null
+        }
+    }
+
+    private fun registerNothingGameModeObserver() {
+        if (nothingGameModeObserver != null) return
+        try {
+            val uri = android.provider.Settings.Secure.getUriFor("nt_game_mode_gaming") ?: return
+            val observer = object : android.database.ContentObserver(mainHandler) {
+                override fun onChange(selfChange: Boolean) {
+                    val wasSystemGame = isNothingSystemGameMode
+                    val nowSystemGame = readNothingGameModeSetting()
+                    isNothingSystemGameMode = nowSystemGame
+                    clearStaleLauncherIfSystemGameActive()
+                    Log.d(
+                        "GameModeDetector",
+                        "nt_game_mode_gaming changed: $wasSystemGame -> $nowSystemGame, pkg=$currentForegroundPackage, orient=$currentOrientation"
+                    )
+                    evaluateGameMode()
+                }
+            }
+            appContext.contentResolver.registerContentObserver(uri, false, observer)
+            nothingGameModeObserver = observer
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to register nt_game_mode_gaming observer", e)
+        }
+    }
+
+    private fun unregisterNothingGameModeObserver() {
+        nothingGameModeObserver?.let { observer ->
+            try {
+                appContext.contentResolver.unregisterContentObserver(observer)
+            } catch (_: Exception) {}
+            nothingGameModeObserver = null
+        }
+    }
+
+    private fun syncInitialGameModeOnAttach(
+        rootContainer: View,
+        params: WindowManager.LayoutParams,
+        wm: WindowManager
+    ) {
+        registerNothingGameModeObserver()
+        currentOrientation = appContext.resources.configuration.orientation
+        isNothingSystemGameMode = readNothingGameModeSetting()
+        clearStaleLauncherIfSystemGameActive()
+        val initialHide = computeShouldHideForGameMode()
+        isHiddenByGameMode = initialHide
+        Log.d(
+            "GameModeDetector",
+            "attachSync: pkg=$currentForegroundPackage, orient=$currentOrientation, ntGame=$isNothingSystemGameMode, initialHide=$initialHide"
+        )
+        if (isOverlayHidden) {
+            rootContainer.visibility = View.GONE
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            try {
+                wm.updateViewLayout(rootContainer, params)
+            } catch (_: Exception) {}
+        }
+    }
+
     /**
      * Called whenever a foreground package change is detected.
      */
     fun onForegroundPackageChanged(packageName: String) {
         if (GameModeDetector.isTransientSystemWindow(packageName)) return
-        if (currentForegroundPackage == packageName) return
+        val pkgChanged = currentForegroundPackage != packageName
         currentForegroundPackage = packageName
+        val sysGame = readNothingGameModeSetting()
+        val sysChanged = sysGame != isNothingSystemGameMode
+        isNothingSystemGameMode = sysGame
+        if (!pkgChanged && !sysChanged) return
+        Log.d(
+            "GameModeDetector",
+            "foregroundChanged: pkg=$packageName, orient=$currentOrientation, ntGame=$sysGame"
+        )
         evaluateGameMode()
     }
 
@@ -2332,8 +2436,12 @@ class IslandOverlayController private constructor(private val appContext: Contex
      * Called whenever screen orientation changes (portrait/landscape).
      */
     fun onConfigurationChanged(newConfig: Configuration) {
-        if (currentOrientation == newConfig.orientation) return
+        val sysGame = readNothingGameModeSetting()
+        val orientChanged = currentOrientation != newConfig.orientation
+        val sysChanged = sysGame != isNothingSystemGameMode
         currentOrientation = newConfig.orientation
+        isNothingSystemGameMode = sysGame
+        if (!orientChanged && !sysChanged) return
         evaluateGameMode()
     }
 
@@ -2345,11 +2453,13 @@ class IslandOverlayController private constructor(private val appContext: Contex
         autoHideInGames = prefs.autoHideInGames,
         foregroundPackage = currentForegroundPackage,
         orientation = currentOrientation,
-        activeEvent = state.activeEvent,
+        activeEvent = state.activeEvent ?: priorityManager?.activeEvent,
         telecomCallState = telecomState.callState,
         hasIncomingWaitingCall = telecomState.hasIncomingWaitingCall,
         allowCallsInGames = prefs.allowCallsInGames,
         allowPriorityMessagesInGames = prefs.allowPriorityMessagesInGames,
+        hasActiveCallNotification = com.nothing.island.ai.notifications.IslandNotificationListenerService.hasActiveDialerCallNotification(),
+        isSystemGameModeActive = isNothingSystemGameMode,
     )
 
     /**
@@ -2357,7 +2467,14 @@ class IslandOverlayController private constructor(private val appContext: Contex
      */
     fun evaluateGameMode() {
         mainHandler.post {
+            isNothingSystemGameMode = readNothingGameModeSetting()
             val shouldHide = computeShouldHideForGameMode()
+            if (shouldHide != isHiddenByGameMode) {
+                Log.d(
+                    "GameModeDetector",
+                    "evaluateGameMode transition: $isHiddenByGameMode -> $shouldHide (pkg=$currentForegroundPackage, orient=$currentOrientation, ntGame=$isNothingSystemGameMode)"
+                )
+            }
             setGameModeHidden(shouldHide)
         }
     }
@@ -2369,6 +2486,11 @@ class IslandOverlayController private constructor(private val appContext: Contex
      */
     fun setGameModeHidden(hidden: Boolean) {
         mainHandler.post {
+            if (hidden && repository.state.value.mode == IslandMode.EXPANDED) {
+                autoExpandJob?.cancel()
+                batteryAutoExpandJob?.cancel()
+                repository.collapse()
+            }
             if (isHiddenByGameMode == hidden) return@post
             isHiddenByGameMode = hidden
             applyCombinedOverlayVisibility(reason = if (hidden) "game_hide(pkg=$currentForegroundPackage)" else "game_restore")
@@ -2720,7 +2842,43 @@ class IslandOverlayController private constructor(private val appContext: Contex
         if (locked) {
             handleKeyguardLocked()
         }
+        if (isHiddenBySystemShade) {
+            setSystemShadeHidden(false)
+        }
+        currentOrientation = appContext.resources.configuration.orientation
+        evaluateGameMode()
         lifecycleOwner?.onResume()
+    }
+
+    /**
+     * Detaches the overlay only if Accessibility currently owns it, optionally handing over
+     * to the TYPE_APPLICATION_OVERLAY host if IslandOverlayService is still running.
+     */
+    fun detachAccessibilityOverlay(handOverToApplicationOverlay: Boolean = true) {
+        mainHandler.post {
+            if (isAccessibilityMode && (isAttached || composeView != null)) {
+                detachInternal()
+                if (handOverToApplicationOverlay &&
+                    !isUserPaused &&
+                    IslandOverlayService.isRunning &&
+                    OverlayPermissionManager.hasOverlayPermission(appContext)
+                ) {
+                    attachApplicationOverlay(appContext)
+                }
+            }
+        }
+    }
+
+    /**
+     * Detaches the overlay only if IslandOverlayService (application overlay) owns it,
+     * preventing service stops/restarts from tearing down an active Accessibility overlay.
+     */
+    fun detachApplicationOverlay() {
+        mainHandler.post {
+            if (!isAccessibilityMode && (isAttached || composeView != null)) {
+                detachInternal()
+            }
+        }
     }
 
     /**
@@ -2758,6 +2916,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
                 }
                 systemEventsReceiver = null
             }
+            unregisterNothingGameModeObserver()
             unregisterKeyguardReceiver()
             controllerScope?.cancel()
             controllerScope = null
@@ -2787,6 +2946,10 @@ class IslandOverlayController private constructor(private val appContext: Contex
             lifecycleOwner = null
             layoutParams = null
             activeWindowManager = null
+            isAccessibilityMode = false
+            isHiddenBySystemShade = false
+            isHiddenByGameMode = false
+            currentForegroundPackage = null
             isAttached = false
             isOverlayActive = false
         }

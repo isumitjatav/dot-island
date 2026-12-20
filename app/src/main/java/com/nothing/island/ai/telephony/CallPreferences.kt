@@ -6,6 +6,7 @@ data class CallPreferences(
     val doubleIncomingCallActions: Boolean = true,
     val otherAppsCalls: Boolean = true,
     val autoExpandCall: Boolean = false,
+    val callRecordingOptIn: Boolean = false,
 ) {
     companion object {
         val DEFAULTS = CallPreferences()

@@ -30,6 +30,10 @@ object SystemUiShadeDetector {
         "edge",
         "keyguard",
         "bouncer",
+        "collapsed",
+        "privacy",
+        "pip",
+        "rotation",
     )
 
     private val SHADE_CLASS_KEYWORDS = listOf(
@@ -38,7 +42,6 @@ object SystemUiShadeDetector {
         "quicksettings",
         "qsfragment",
         "qspanel",
-        "statusbarwindow",
         "notificationpanel",
         "controlcenter",
     )
@@ -71,6 +74,11 @@ object SystemUiShadeDetector {
         if (pkg.isEmpty()) return SystemShadeTransition.IGNORE
 
         if (pkg == SYSTEM_UI_PACKAGE) {
+            // Only open on real window-state transitions; TYPE_WINDOWS_CHANGED fires continuously
+            // for SystemUI clock/status-bar/privacy-dot updates and must never flap the overlay off.
+            if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                return SystemShadeTransition.IGNORE
+            }
             val withinCloseSettleWindow =
                 !isShadeCurrentlyOpen &&
                     nowMs > 0L &&

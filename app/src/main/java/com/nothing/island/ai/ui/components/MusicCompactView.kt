@@ -64,11 +64,12 @@ fun MusicCompactView(
     val cutoutType = com.nothing.island.ai.ui.components.LocalIslandCutoutType.current
     val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
     val pillHeight = if (isWaterdrop) 40.dp else 36.dp
+    val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
     val pillShape = com.nothing.island.ai.ui.components.resolvedCompactCapsuleShape(
         bottomCornerRadiusDp = if (isWaterdrop) 20f else 18f,
         cutoutType = cutoutType,
     )
-    val accentColor = theme.accentColor
+    val accentColor = pillStyle.accentColor
 
     var totalDrag by remember { mutableFloatStateOf(0f) }
     val swipeThresholdPx = 35f
@@ -111,20 +112,16 @@ fun MusicCompactView(
         }
     }
 
-    val pillBorderColor = when {
-        theme.isGlassmorphic -> Color(0x45FFFFFF)
-        theme.isInverted -> Color(0xFFD0D0D0)
-        else -> theme.borderColor
-    }
-
     Box(
-        modifier = modifier
-            .widthIn(min = 196.dp, max = 236.dp)
-            .width(if (isWaterdrop) 232.dp else 224.dp)
-            .height(pillHeight)
-            .clip(pillShape)
-            .background(theme.pillBackgroundColor)
-            .border(1.dp, pillBorderColor, pillShape)
+        modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+            modifier = modifier
+                .widthIn(min = 196.dp, max = 236.dp)
+                .width(if (isWaterdrop) 232.dp else 224.dp)
+                .height(pillHeight),
+            style = pillStyle,
+            shape = pillShape,
+            showActiveGlyphDot = trackState.isPlaying,
+        )
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragStart = { totalDrag = 0f },
@@ -236,7 +233,7 @@ fun MusicCompactView(
                         } else {
                             "PAUSED"
                         },
-                        color = if (trackState.isPlaying) theme.textColorPrimary else theme.textColorSecondary,
+                        color = if (trackState.isPlaying) pillStyle.textPrimary else pillStyle.textSecondary,
                         fontSize = 10.5.sp,
                         fontFamily = theme.bodyFont,
                         fontWeight = theme.bodyFontWeight,

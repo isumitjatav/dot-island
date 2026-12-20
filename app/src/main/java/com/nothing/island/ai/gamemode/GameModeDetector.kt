@@ -65,6 +65,8 @@ class GameModeDetector(
             "com.android.systemui",
             "com.google.android.systemui",
             "com.nothing.gamemode",
+            "com.nothing.ntgamedashboard",
+            "com.nothing.applocker",
             "com.android.permissioncontroller",
             "com.google.android.permissioncontroller",
             "com.android.packageinstaller",
@@ -119,13 +121,13 @@ class GameModeDetector(
                 return event.isStarredOrPriorityContact
             }
 
-            val isLowImportance = event.importance < 3 || event.notificationPriority < 0
-            if (isLowImportance && !event.isStarredOrPriorityContact) {
-                return false
+            if (event.isStarredOrPriorityContact) {
+                return true
             }
 
-            if (event.isStarredOrPriorityContact || event.importance >= 4 || event.notificationPriority >= 1) {
-                return true
+            val isLowImportance = event.importance < 3 || event.notificationPriority < 0
+            if (isLowImportance) {
+                return false
             }
 
             return event.category == Notification.CATEGORY_MESSAGE || event.isMessagingStyle
@@ -142,11 +144,13 @@ class GameModeDetector(
             hasIncomingWaitingCall: Boolean = false,
             allowCallsInGames: Boolean = true,
             allowPriorityMessagesInGames: Boolean = true,
+            hasActiveCallNotification: Boolean = false,
         ): Boolean {
             if (allowCallsInGames) {
                 if (activeEvent is IslandEvent.IncomingCallRinging ||
                     activeEvent is IslandEvent.CallConnected ||
                     hasIncomingWaitingCall ||
+                    hasActiveCallNotification ||
                     telecomCallState == Call.STATE_RINGING ||
                     telecomCallState == Call.STATE_DIALING ||
                     telecomCallState == Call.STATE_CONNECTING ||
@@ -202,12 +206,22 @@ class GameModeDetector(
     fun isGame(
         foregroundPackage: String?,
         orientation: Int = Configuration.ORIENTATION_PORTRAIT,
-        isSystemBarsHidden: Boolean = false
+        isSystemBarsHidden: Boolean = false,
+        isSystemGameModeActive: Boolean = false
     ): Boolean {
+        if (foregroundPackage != null &&
+            (foregroundPackage == ownPackageName ||
+                SYSTEM_PACKAGES.contains(foregroundPackage) ||
+                isLauncher(foregroundPackage))
+        ) {
+            return false
+        }
+
+        if (isSystemGameModeActive) {
+            return true
+        }
+
         if (foregroundPackage.isNullOrBlank()) return false
-        if (foregroundPackage == ownPackageName) return false
-        if (SYSTEM_PACKAGES.contains(foregroundPackage)) return false
-        if (isLauncher(foregroundPackage)) return false
 
         // 1. Check CATEGORY_GAME (API 26+) or known game package prefixes
         val category = packageCategoryResolver(foregroundPackage)
@@ -220,8 +234,8 @@ class GameModeDetector(
             return true
         }
 
-        // 2. Landscape immersive fullscreen: ORIENTATION_LANDSCAPE while a non-system app is in foreground
-        if (orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        // 2. Immersive fullscreen or landscape non-system app in foreground
+        if (isSystemBarsHidden || orientation == Configuration.ORIENTATION_LANDSCAPE) {
             return true
         }
 
@@ -241,10 +255,11 @@ class GameModeDetector(
         autoHideInGames: Boolean,
         foregroundPackage: String?,
         orientation: Int = Configuration.ORIENTATION_PORTRAIT,
-        isSystemBarsHidden: Boolean = false
+        isSystemBarsHidden: Boolean = false,
+        isSystemGameModeActive: Boolean = false
     ): Boolean {
         if (!autoHideInGames) return false
-        return isGame(foregroundPackage, orientation, isSystemBarsHidden)
+        return isGame(foregroundPackage, orientation, isSystemBarsHidden, isSystemGameModeActive)
     }
 
     /**
@@ -261,8 +276,10 @@ class GameModeDetector(
         hasIncomingWaitingCall: Boolean = false,
         allowCallsInGames: Boolean = true,
         allowPriorityMessagesInGames: Boolean = true,
+        hasActiveCallNotification: Boolean = false,
+        isSystemGameModeActive: Boolean = false,
     ): Boolean {
-        if (!shouldHideOverlay(autoHideInGames, foregroundPackage, orientation, isSystemBarsHidden)) {
+        if (!shouldHideOverlay(autoHideInGames, foregroundPackage, orientation, isSystemBarsHidden, isSystemGameModeActive)) {
             return false
         }
         return !shouldBreakThroughGameMode(
@@ -271,6 +288,7 @@ class GameModeDetector(
             hasIncomingWaitingCall = hasIncomingWaitingCall,
             allowCallsInGames = allowCallsInGames,
             allowPriorityMessagesInGames = allowPriorityMessagesInGames,
+            hasActiveCallNotification = hasActiveCallNotification,
         )
     }
 }

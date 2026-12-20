@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 import com.nothing.island.ai.ui.theme.NothingTokens
 
 /**
@@ -52,14 +53,15 @@ fun NothingSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    activeTrackColor: Color = NothingTokens.NothingRed,
-    inactiveTrackColor: Color = NothingTokens.NothingSurfaceHighest
+    activeTrackColor: Color = LocalAppTheme.current.accent,
+    inactiveTrackColor: Color = LocalAppTheme.current.elevatedSurface
 ) {
     val haptic = LocalHapticFeedback.current
+    val appTheme = LocalAppTheme.current
 
     val trackColor by animateColorAsState(
         targetValue = if (!enabled) {
-            NothingTokens.NothingSurfaceMedium
+            appTheme.divider
         } else if (checked) {
             activeTrackColor
         } else {
@@ -80,7 +82,12 @@ fun NothingSwitch(
     )
 
     val thumbColor by animateColorAsState(
-        targetValue = if (!enabled) NothingTokens.NothingTextDisabled else NothingTokens.NothingTextPrimary,
+        targetValue = when {
+            !enabled -> appTheme.textMuted
+            checked -> appTheme.onAccent
+            appTheme.isLight -> Color.White
+            else -> appTheme.textPrimary
+        },
         animationSpec = tween(durationMillis = 200),
         label = "SwitchThumbColor"
     )
@@ -105,7 +112,7 @@ fun NothingSwitch(
             .background(trackColor)
             .border(
                 width = 1.dp,
-                color = if (checked && enabled) activeTrackColor else NothingTokens.NothingBorderSubtle,
+                color = if (checked && enabled) activeTrackColor else appTheme.borderSubtle,
                 shape = RoundedCornerShape(NothingTokens.PillRadius)
             )
             .semantics { role = Role.Switch }

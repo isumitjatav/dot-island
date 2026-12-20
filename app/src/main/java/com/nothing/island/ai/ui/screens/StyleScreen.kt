@@ -57,15 +57,13 @@ import com.nothing.island.ai.ui.components.mascotByName
 import com.nothing.island.ai.ui.components.NothingStepperSlider
 import com.nothing.island.ai.ui.components.NothingSwitch
 import com.nothing.island.ai.ui.components.SectionHeader
+import com.nothing.island.ai.ui.theme.AppThemeMode
 import com.nothing.island.ai.ui.theme.IslandSignatureTheme
-import com.nothing.island.ai.ui.theme.NothingDivider
-import com.nothing.island.ai.ui.theme.NothingElevatedSurface
-import com.nothing.island.ai.ui.theme.NothingMutedText
-import com.nothing.island.ai.ui.theme.NothingPrimaryAccent
-import com.nothing.island.ai.ui.theme.NothingPrimaryBackground
-import com.nothing.island.ai.ui.theme.NothingPrimaryText
-import com.nothing.island.ai.ui.theme.NothingSecondaryText
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 import com.nothing.island.ai.ui.theme.NothingSuccess
+import com.nothing.island.ai.ui.theme.PillThemeMode
+import com.nothing.island.ai.ui.theme.PillThemeResolver
+import com.nothing.island.ai.ui.theme.pillThemeSurface
 import kotlinx.coroutines.launch
 
 /**
@@ -86,17 +84,23 @@ fun StyleScreen(
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    val appTheme = LocalAppTheme.current
 
     val currentPreset = prefs.presetName.ifBlank { "Nothing Classic" }
     val selectedMascot = mascotByName(prefs.mascotSpriteName)
     val currentMascotName = selectedMascot.name
     val currentAccentHex = prefs.accentColorHex
+    val effectivePreviewAccent = if (prefs.syncPillAccentWithAppTheme) {
+        appTheme.accent
+    } else {
+        Color(currentAccentHex)
+    }
     var isFineTuneExpanded by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(NothingPrimaryBackground)
+            .background(appTheme.background)
             .verticalScroll(scrollState)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -114,12 +118,12 @@ fun StyleScreen(
                         modifier = Modifier
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(NothingPrimaryAccent)
+                            .background(appTheme.accent)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "STYLE & THEMES",
-                        color = NothingPrimaryText,
+                        color = appTheme.textPrimary,
                         fontSize = 18.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -127,8 +131,8 @@ fun StyleScreen(
                     )
                 }
                 Text(
-                    text = "VISUAL IDENTITY & MASCOTS",
-                    color = NothingMutedText,
+                    text = "APP APPEARANCE, PILL SURFACE & MASCOTS",
+                    color = appTheme.textMuted,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     letterSpacing = 1.sp
@@ -138,11 +142,123 @@ fun StyleScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
+        // 0A. IN-APP THEME HORIZONTAL CAROUSEL
+        SectionHeader(
+            title = "APP THEME",
+            badgeText = prefs.appTheme.displayName.uppercase(),
+            badgeColor = appTheme.accent
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AppThemeMode.entries.forEach { mode ->
+                AppThemeSwatchCard(
+                    mode = mode,
+                    isSelected = prefs.appTheme == mode,
+                    onSelect = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        coroutineScope.launch {
+                            repository.updateAppTheme(mode)
+                        }
+                    }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 0B. PILL / OVERLAY THEME HORIZONTAL CAROUSEL
+        SectionHeader(
+            title = "PILL THEME",
+            badgeText = prefs.pillTheme.displayName.uppercase(),
+            badgeColor = appTheme.accent
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            PillThemeMode.entries.forEach { mode ->
+                PillThemeSwatchCard(
+                    mode = mode,
+                    liveAccent = effectivePreviewAccent,
+                    isSelected = prefs.pillTheme == mode,
+                    onSelect = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        coroutineScope.launch {
+                            repository.updatePillThemeMode(mode)
+                            if (mode == PillThemeMode.PITCH_BLACK &&
+                                IslandSignatureTheme.resolve(currentPreset) != IslandSignatureTheme.NOTHING_CLASSIC
+                            ) {
+                                repository.updatePillTheme(
+                                    backgroundHex = mode.backgroundColorHex,
+                                    accentHex = prefs.accentColorHex,
+                                    presetName = IslandSignatureTheme.NOTHING_CLASSIC.displayName
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        IslandCard(contentPadding = 14.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tactileClickable(pressedScale = 0.985f, hapticFeedback = true) {
+                        coroutineScope.launch {
+                            repository.updateSyncPillAccentWithAppTheme(!prefs.syncPillAccentWithAppTheme)
+                        }
+                    },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Sync Pill Accent with App Theme",
+                        color = appTheme.textPrimary,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Matches the floating island accent ring and indicators to your active app theme.",
+                        color = appTheme.textSecondary,
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                NothingSwitch(
+                    checked = prefs.syncPillAccentWithAppTheme,
+                    onCheckedChange = { enabled ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        coroutineScope.launch {
+                            repository.updateSyncPillAccentWithAppTheme(enabled)
+                        }
+                    }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
         // 1. ACCENT COLOR SWATCHES
         SectionHeader(
             title = "ACCENT COLOR",
             badgeText = "SURGICAL",
-            badgeColor = NothingPrimaryAccent
+            badgeColor = appTheme.accent
         )
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -150,7 +266,7 @@ fun StyleScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "Select alert highlights and active glyph color:",
-                    color = NothingSecondaryText,
+                    color = appTheme.textSecondary,
                     fontSize = 12.sp
                 )
 
@@ -194,7 +310,7 @@ fun StyleScreen(
                                     .background(swatchColor)
                                     .border(
                                         width = if (isSelected) 3.dp else 1.dp,
-                                        color = if (isSelected) Color.White else Color(0x40FFFFFF),
+                                        color = if (isSelected) appTheme.textPrimary else appTheme.borderProminent,
                                         shape = CircleShape
                                     ),
                                 contentAlignment = Alignment.Center
@@ -211,7 +327,7 @@ fun StyleScreen(
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = name.split(" ").last(),
-                                color = if (isSelected) NothingPrimaryText else NothingMutedText,
+                                color = if (isSelected) appTheme.textPrimary else appTheme.textMuted,
                                 fontSize = 9.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
@@ -228,7 +344,7 @@ fun StyleScreen(
         SectionHeader(
             title = "ISLAND THEMES",
             badgeText = "LIVE PREVIEWS",
-            badgeColor = NothingPrimaryAccent
+            badgeColor = appTheme.accent
         )
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -340,7 +456,7 @@ fun StyleScreen(
             SectionHeader(
                 title = "COMPANIONS",
                 badgeText = if (prefs.mascotEnabled) "ON" else "OFF",
-                badgeColor = if (prefs.mascotEnabled) NothingSuccess else NothingMutedText
+                badgeColor = if (prefs.mascotEnabled) NothingSuccess else appTheme.textMuted
             )
             NothingSwitch(
                 checked = prefs.mascotEnabled,
@@ -356,7 +472,7 @@ fun StyleScreen(
         IslandCard {
             Text(
                 text = "Matrix Dot Cat plus 11 Chibi Anime companions. Tap any character to equip—each reacts to music, charging, and incoming calls.",
-                color = NothingSecondaryText,
+                color = appTheme.textSecondary,
                 fontSize = 12.sp,
                 lineHeight = 17.sp
             )
@@ -380,7 +496,7 @@ fun StyleScreen(
         SectionHeader(
             title = "FINE-TUNE SHAPE & MOTION",
             badgeText = "CUSTOM",
-            badgeColor = NothingPrimaryAccent
+            badgeColor = appTheme.accent
         )
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -406,7 +522,7 @@ fun StyleScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Fine-Tune Shape & Mascot",
-                            color = NothingPrimaryText,
+                            color = appTheme.textPrimary,
                             fontSize = 14.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
@@ -414,7 +530,7 @@ fun StyleScreen(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "Pill height, corner radius rounding, cutout avoidance & motion",
-                            color = NothingSecondaryText,
+                            color = appTheme.textSecondary,
                             fontSize = 12.sp
                         )
                     }
@@ -425,13 +541,13 @@ fun StyleScreen(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .background(NothingElevatedSurface)
-                            .border(1.dp, NothingDivider, CircleShape),
+                            .background(appTheme.elevatedSurface)
+                            .border(1.dp, appTheme.divider, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "▼",
-                            color = NothingPrimaryText,
+                            color = appTheme.textPrimary,
                             fontSize = 11.sp,
                             modifier = Modifier.rotate(fineTuneRotation)
                         )
@@ -505,14 +621,14 @@ fun StyleScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Expanded Card U-Notch",
-                                    color = NothingPrimaryText,
+                                    color = appTheme.textPrimary,
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "Contours expanded cards into a U-notch around the front camera lens.",
-                                    color = NothingSecondaryText,
+                                    color = appTheme.textSecondary,
                                     fontSize = 11.5.sp,
                                     lineHeight = 15.sp
                                 )
@@ -572,14 +688,14 @@ fun StyleScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Reduced Motion Animations",
-                                    color = NothingPrimaryText,
+                                    color = appTheme.textPrimary,
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "Replaces spring physics with instant mechanical fades to maximize battery life.",
-                                    color = NothingSecondaryText,
+                                    color = appTheme.textSecondary,
                                     fontSize = 11.5.sp,
                                     lineHeight = 15.sp
                                 )
@@ -615,14 +731,257 @@ private data class ThemePresentation(
 )
 
 @Composable
+private fun AppThemeSwatchCard(
+    mode: AppThemeMode,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+) {
+    val activeTheme = LocalAppTheme.current
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) activeTheme.accent else activeTheme.divider,
+        animationSpec = tween(180),
+        label = "appThemeCardBorder"
+    )
+
+    Column(
+        modifier = Modifier
+            .width(146.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(activeTheme.cardSurface)
+            .border(if (isSelected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(16.dp))
+            .tactileClickable(pressedScale = 0.96f, hapticFeedback = true) { onSelect() }
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Mini Companion App Surface Preview
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(mode.background)
+                .border(1.dp, mode.divider, RoundedCornerShape(10.dp))
+                .padding(8.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(mode.accent)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(width = 36.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(mode.textPrimary.copy(alpha = 0.85f))
+                        )
+                    }
+                    Text(
+                        text = "::",
+                        color = mode.textSecondary,
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                // Mini Elevated Card inside Preview
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(mode.cardSurface)
+                        .border(1.dp, mode.divider, RoundedCornerShape(7.dp))
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 48.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(mode.textSecondary.copy(alpha = 0.7f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 14.dp, height = 7.dp)
+                                .clip(CircleShape)
+                                .background(mode.accent)
+                        )
+                    }
+                }
+            }
+        }
+
+        Column {
+            Text(
+                text = mode.displayName,
+                color = activeTheme.textPrimary,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = mode.subtitle,
+                color = activeTheme.textSecondary,
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
+                maxLines = 2
+            )
+        }
+    }
+}
+
+@Composable
+private fun PillThemeSwatchCard(
+    mode: PillThemeMode,
+    liveAccent: Color,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+) {
+    val activeTheme = LocalAppTheme.current
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) activeTheme.accent else activeTheme.divider,
+        animationSpec = tween(180),
+        label = "pillThemeCardBorder"
+    )
+    val previewStyle = PillThemeResolver.resolve(
+        pillTheme = mode,
+        appTheme = activeTheme,
+        syncPillAccentWithAppTheme = false,
+        customAccentHex = activeTheme.accentHex,
+    )
+
+    Column(
+        modifier = Modifier
+            .width(156.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(activeTheme.cardSurface)
+            .border(if (isSelected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(16.dp))
+            .tactileClickable(pressedScale = 0.96f, hapticFeedback = true) { onSelect() }
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Mini Wallpaper/Bezel Stage Preview showing opacity, dual rim, dot grid & contrast
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(62.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    when (mode) {
+                        PillThemeMode.FROSTED_GLASS -> androidx.compose.ui.graphics.Brush.linearGradient(
+                            colors = listOf(Color(0xFF222A38), Color(0xFF56657A), Color(0xFF1A1E24))
+                        )
+                        PillThemeMode.MATTE_CERAMIC -> androidx.compose.ui.graphics.Brush.linearGradient(
+                            colors = listOf(Color(0xFFDADCE2), Color(0xFFC8CCD4))
+                        )
+                        else -> androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colors = listOf(Color(0xFF06070A), Color(0xFF12141A))
+                        )
+                    }
+                )
+                .border(1.dp, activeTheme.divider, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 116.dp, height = 30.dp)
+                    .pillThemeSurface(
+                        style = previewStyle,
+                        shape = RoundedCornerShape(15.dp),
+                        showActiveGlyphDot = true,
+                    )
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when (mode) {
+                                    PillThemeMode.NOTHING_GLYPH -> Color(0xFFD71921)
+                                    PillThemeMode.MATTE_CERAMIC -> Color(0xFF111113)
+                                    else -> liveAccent.copy(alpha = 0.9f)
+                                }
+                            )
+                    )
+                    Text(
+                        text = when (mode) {
+                            PillThemeMode.DOT_MATRIX -> ":: ◉ ::"
+                            PillThemeMode.NOTHING_GLYPH -> "── ◉ ──"
+                            else -> "• ◉ •"
+                        },
+                        color = mode.textPrimary.copy(alpha = 0.92f),
+                        fontSize = 8.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(mode.textSecondary)
+                    )
+                }
+            }
+        }
+
+        Column {
+            Text(
+                text = mode.displayName,
+                color = activeTheme.textPrimary,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = mode.subtitle,
+                color = activeTheme.textSecondary,
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
+                maxLines = 2
+            )
+        }
+    }
+}
+
+@Composable
 private fun ThemeCard(
     theme: ThemePresentation,
     isSelected: Boolean,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val appTheme = LocalAppTheme.current
     val borderColor by animateColorAsState(
-        targetValue = if (isSelected) NothingPrimaryAccent else NothingDivider,
+        targetValue = if (isSelected) appTheme.accent else appTheme.divider,
         animationSpec = tween(180),
         label = "themeBorder"
     )
@@ -630,7 +989,7 @@ private fun ThemeCard(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(NothingElevatedSurface)
+            .background(appTheme.elevatedSurface)
             .border(width = if (isSelected) 1.5.dp else 1.dp, color = borderColor, shape = RoundedCornerShape(16.dp))
             .clickable { onSelect() }
             .padding(12.dp)
@@ -692,7 +1051,7 @@ private fun ThemeCard(
                 ) {
                     Text(
                         text = theme.displayName,
-                        color = NothingPrimaryText,
+                        color = appTheme.textPrimary,
                         fontSize = 13.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
@@ -702,14 +1061,14 @@ private fun ThemeCard(
                             modifier = Modifier
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(NothingPrimaryAccent)
+                                .background(appTheme.accent)
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = theme.subtitle,
-                    color = NothingSecondaryText,
+                    color = appTheme.textSecondary,
                     fontSize = 10.5.sp,
                     lineHeight = 14.sp
                 )
@@ -720,14 +1079,14 @@ private fun ThemeCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (isSelected) NothingPrimaryAccent else Color.Transparent)
-                    .border(1.dp, if (isSelected) NothingPrimaryAccent else NothingDivider, RoundedCornerShape(8.dp))
+                    .background(if (isSelected) appTheme.accent else Color.Transparent)
+                    .border(1.dp, if (isSelected) appTheme.accent else appTheme.divider, RoundedCornerShape(8.dp))
                     .padding(vertical = 5.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = if (isSelected) "EQUIPPED ✓" else "EQUIP",
-                    color = if (isSelected) Color.White else NothingSecondaryText,
+                    color = if (isSelected) appTheme.onAccent else appTheme.textSecondary,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold

@@ -41,7 +41,9 @@ class IslandAccessibilityService : AccessibilityService() {
         try {
             com.nothing.island.ai.notifications.IslandNotificationListenerService.requestRebindIfNecessary(this)
             val controller = IslandOverlayController.getInstance(this)
+            controller.setUserPaused(false)
             controller.attachAccessibilityOverlay(this)
+            com.nothing.island.ai.notifications.SystemHeadsUpController.syncPersistedMutePreferenceAsync(this)
             Log.i(TAG, "Accessibility overlay attached successfully at Layer 24000.")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to attach accessibility overlay", e)
@@ -84,8 +86,11 @@ class IslandAccessibilityService : AccessibilityService() {
                 com.nothing.island.ai.gamemode.SystemShadeTransition.IGNORE -> Unit
             }
 
-            if (!com.nothing.island.ai.gamemode.GameModeDetector.isTransientSystemWindow(pkg)) {
-                controller.onForegroundPackageChanged(pkg!!)
+            if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                pkg != null &&
+                !com.nothing.island.ai.gamemode.GameModeDetector.isTransientSystemWindow(pkg)
+            ) {
+                controller.onForegroundPackageChanged(pkg)
             }
         }
     }
@@ -117,18 +122,22 @@ class IslandAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         Log.i(TAG, "IslandAccessibilityService unbinding. Cleaning up overlay window.")
+        isRunning = false
+        instance = null
         try {
             val controller = IslandOverlayController.getInstance(this)
-            controller.detach()
+            controller.detachAccessibilityOverlay(handOverToApplicationOverlay = true)
         } catch (e: Exception) {
             Log.e(TAG, "Error detaching overlay during onUnbind", e)
         }
-        isRunning = false
-        instance = null
 
-        // Automatically restore system heads-up notifications when accessibility service unbinds
+        // Restore system heads-up notifications only when no Dot Island overlay host remains active
         try {
-            com.nothing.island.ai.notifications.SystemHeadsUpController(this).restoreSystemHeadsUp()
+            com.nothing.island.ai.notifications.SystemHeadsUpController(this)
+                .restoreSystemHeadsUpIfNoHostActive(
+                    isAccessibilityActive = false,
+                    isOverlayServiceActive = IslandOverlayService.isRunning
+                )
         } catch (e: Exception) {
             Log.w(TAG, "Failed to restore system heads-up on unbind", e)
         }
@@ -138,14 +147,14 @@ class IslandAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         Log.i(TAG, "IslandAccessibilityService destroying.")
+        isRunning = false
+        instance = null
         try {
             val controller = IslandOverlayController.getInstance(this)
-            controller.detach()
+            controller.detachAccessibilityOverlay(handOverToApplicationOverlay = true)
         } catch (e: Exception) {
             Log.e(TAG, "Error detaching overlay during onDestroy", e)
         }
-        isRunning = false
-        instance = null
         super.onDestroy()
     }
 }

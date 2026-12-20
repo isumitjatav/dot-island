@@ -474,13 +474,15 @@ fun QuickToolsDrawer(
     var isEditing by remember { mutableStateOf(false) }
 
     val theme = com.nothing.island.ai.ui.theme.LocalIslandTheme.current
+    val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .clip(cardShape)
-            .background(theme.pillBackgroundColor)
-            .border(1.dp, theme.borderColor, cardShape)
+        modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+            modifier = modifier.fillMaxSize(),
+            style = pillStyle,
+            shape = cardShape,
+            showActiveGlyphDot = true,
+        )
             .pointerInput(Unit) {
                 var dragY = 0f
                 detectDragGestures(
@@ -513,7 +515,7 @@ fun QuickToolsDrawer(
         ) {
             Text(
                 text = "QUICK TOOLS",
-                color = NothingPrimaryText,
+                color = pillStyle.textPrimary,
                 fontSize = 13.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold

@@ -193,8 +193,41 @@ class GameModeDetectorTest {
     fun testTransientSystemWindowsIgnored_gameModePersists() {
         assertTrue(GameModeDetector.isTransientSystemWindow("com.android.systemui"))
         assertTrue(GameModeDetector.isTransientSystemWindow("com.nothing.gamemode"))
+        assertTrue(GameModeDetector.isTransientSystemWindow("com.nothing.ntgamedashboard"))
         assertTrue(GameModeDetector.isTransientSystemWindow("com.google.android.inputmethod.latin"))
         assertFalse(GameModeDetector.isTransientSystemWindow("com.pubg.imobile"))
+    }
+
+    @Test
+    fun testOsGameModeSignal_hidesPortraitOrUncategorizedGamesWhenEnabled() {
+        // Portrait game without manifest CATEGORY_GAME (like com.tallteam.citychase) where Nothing OS nt_game_mode_gaming=1
+        assertTrue(
+            "OS Game Mode active signal must hide overlay even for portrait app without CATEGORY_GAME",
+            detector.resolveShouldHideOverlay(
+                autoHideInGames = true,
+                foregroundPackage = "com.tallteam.citychase",
+                orientation = Configuration.ORIENTATION_PORTRAIT,
+                isSystemGameModeActive = true,
+            ),
+        )
+        assertTrue(
+            "OS Game Mode active signal must hide overlay even before foreground package arrives",
+            detector.resolveShouldHideOverlay(
+                autoHideInGames = true,
+                foregroundPackage = null,
+                orientation = Configuration.ORIENTATION_PORTRAIT,
+                isSystemGameModeActive = true,
+            ),
+        )
+        assertFalse(
+            "Launcher exclusion still applies even if OS signal lags",
+            detector.resolveShouldHideOverlay(
+                autoHideInGames = true,
+                foregroundPackage = "com.nothing.launcher",
+                orientation = Configuration.ORIENTATION_PORTRAIT,
+                isSystemGameModeActive = true,
+            ),
+        )
     }
 
     @Test
@@ -211,6 +244,18 @@ class GameModeDetectorTest {
 
     @Test
     fun testGameMode_keepsAmbientAndPromotionalStatesHidden() {
+        val noisyAppHighImportance = IslandEvent.NotificationPosted(
+            id = "noisy_non_msg",
+            packageName = "com.example.store",
+            title = "Flash Deal Live",
+            text = "Open app for 10% off",
+            category = null,
+            importance = 4, // IMPORTANCE_HIGH on marketing channel, NOT a message/alert
+            notificationPriority = 1,
+            isMessagingStyle = false,
+            isStarredOrPriorityContact = false,
+        )
+
         val ambientEvents: List<IslandEvent?> = listOf(
             null, // IDLE / Mascot
             IslandEvent.MediaPlaybackChanged(
@@ -231,6 +276,7 @@ class GameModeDetectorTest {
                 batteryLevel = 80,
                 isCharging = true,
             ),
+            noisyAppHighImportance,
             IslandEvent.NotificationPosted(
                 id = "promo1",
                 packageName = "com.shopping.app",
@@ -326,6 +372,19 @@ class GameModeDetectorTest {
             )
         )
 
+        assertFalse(
+            "VoIP CATEGORY_CALL notification must break through immediately before async event sync",
+            detector.resolveShouldHideOverlay(
+                autoHideInGames = true,
+                foregroundPackage = "com.pubg.imobile",
+                orientation = Configuration.ORIENTATION_LANDSCAPE,
+                activeEvent = null,
+                telecomCallState = Call.STATE_DISCONNECTED,
+                hasActiveCallNotification = true,
+                allowCallsInGames = true,
+            )
+        )
+
         // Call ends -> immediately re-engage fullscreen game suppression (no lingering CallEnded or music pill)
         val ended = IslandEvent.CallEnded(id = "call_1_end", callId = "call_1")
         assertTrue(
@@ -336,6 +395,7 @@ class GameModeDetectorTest {
                 orientation = Configuration.ORIENTATION_LANDSCAPE,
                 activeEvent = ended,
                 telecomCallState = Call.STATE_DISCONNECTED,
+                hasActiveCallNotification = false,
                 allowCallsInGames = true,
             )
         )
@@ -448,6 +508,25 @@ class GameModeDetectorTest {
                 foregroundPackage = "com.tencent.ig",
                 orientation = Configuration.ORIENTATION_LANDSCAPE,
                 activeEvent = null,
+                allowPriorityMessagesInGames = true,
+            )
+        )
+
+        // Message dismisses while background music is playing -> music fallback must also stay hidden
+        val backgroundMusic = IslandEvent.MediaPlaybackChanged(
+            id = "bg_spotify",
+            packageName = "com.spotify.music",
+            trackTitle = "Boss Fight",
+            artistName = "OST",
+            isPlaying = true,
+        )
+        assertTrue(
+            "Overlay must re-hide immediately when priority message dismisses into background music",
+            detector.resolveShouldHideOverlay(
+                autoHideInGames = true,
+                foregroundPackage = "com.tencent.ig",
+                orientation = Configuration.ORIENTATION_LANDSCAPE,
+                activeEvent = backgroundMusic,
                 allowPriorityMessagesInGames = true,
             )
         )

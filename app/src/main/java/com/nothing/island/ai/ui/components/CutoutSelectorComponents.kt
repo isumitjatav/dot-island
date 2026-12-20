@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nothing.island.ai.CutoutType
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 import com.nothing.island.ai.ui.theme.NothingTokens
 
 /**
@@ -57,6 +58,7 @@ fun CutoutTypeSegmentedSelector(
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
+    val appTheme = LocalAppTheme.current
     val options = CutoutType.values()
     val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
 
@@ -64,8 +66,8 @@ fun CutoutTypeSegmentedSelector(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(NothingTokens.NothingSurfaceMedium)
-            .border(1.dp, NothingTokens.NothingBorderSubtle, RoundedCornerShape(12.dp))
+            .background(appTheme.elevatedSurface)
+            .border(1.dp, appTheme.borderSubtle, RoundedCornerShape(12.dp))
             .padding(4.dp),
     ) {
         val segmentWidth = (maxWidth - 4.dp) / options.size.coerceAtLeast(1)
@@ -81,7 +83,7 @@ fun CutoutTypeSegmentedSelector(
                 .width(segmentWidth)
                 .height(38.dp)
                 .clip(RoundedCornerShape(9.dp))
-                .background(NothingTokens.NothingRed)
+                .background(appTheme.accent)
         )
 
         Row(
@@ -92,7 +94,7 @@ fun CutoutTypeSegmentedSelector(
             options.forEach { option ->
                 val isSelected = option == selected
                 val textColor by animateColorAsState(
-                    targetValue = if (isSelected) Color.White else NothingTokens.NothingTextSecondary,
+                    targetValue = if (isSelected) appTheme.onAccent else appTheme.textSecondary,
                     animationSpec = tween(160),
                     label = "cutoutSelectorLabelColor",
                 )
@@ -230,6 +232,7 @@ fun WaterdropDetectedBanner(
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
+    val appTheme = LocalAppTheme.current
     AnimatedVisibility(
         visible = visible,
         enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(200)),
@@ -240,8 +243,8 @@ fun WaterdropDetectedBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF191213))
-                .border(1.dp, NothingTokens.NothingRed.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                .background(appTheme.cardSurface)
+                .border(1.dp, appTheme.accent.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -254,20 +257,20 @@ fun WaterdropDetectedBanner(
                     modifier = Modifier
                         .size(7.dp)
                         .clip(CircleShape)
-                        .background(NothingTokens.NothingRed)
+                        .background(appTheme.accent)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
                         text = "Waterdrop notch detected — Apply preset",
-                        color = NothingTokens.NothingTextPrimary,
+                        color = appTheme.textPrimary,
                         fontSize = 11.5.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         text = "156×40dp flush top anchor • avoids screen slivers",
-                        color = NothingTokens.NothingTextTertiary,
+                        color = appTheme.textMuted,
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                     )
@@ -283,7 +286,7 @@ fun WaterdropDetectedBanner(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(NothingTokens.NothingRed)
+                        .background(appTheme.accent)
                         .tactileClickable(pressedScale = 0.92f, hapticFeedback = true) {
                             onApply()
                         }
@@ -291,7 +294,7 @@ fun WaterdropDetectedBanner(
                 ) {
                     Text(
                         text = "APPLY",
-                        color = Color.White,
+                        color = appTheme.onAccent,
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -301,7 +304,7 @@ fun WaterdropDetectedBanner(
                     modifier = Modifier
                         .size(26.dp)
                         .clip(CircleShape)
-                        .background(NothingTokens.NothingSurfaceMedium)
+                        .background(appTheme.elevatedSurface)
                         .tactileClickable(pressedScale = 0.88f, hapticFeedback = true) {
                             onDismiss()
                         },
@@ -309,7 +312,7 @@ fun WaterdropDetectedBanner(
                 ) {
                     Text(
                         text = "×",
-                        color = NothingTokens.NothingTextSecondary,
+                        color = appTheme.textSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                     )

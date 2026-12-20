@@ -46,13 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.nothing.island.ai.ui.theme.NothingDivider
-import com.nothing.island.ai.ui.theme.NothingElevatedSurface
-import com.nothing.island.ai.ui.theme.NothingMutedText
-import com.nothing.island.ai.ui.theme.NothingPrimaryAccent
-import com.nothing.island.ai.ui.theme.NothingPrimaryBackground
-import com.nothing.island.ai.ui.theme.NothingPrimaryText
-import com.nothing.island.ai.ui.theme.NothingSecondaryText
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 import com.nothing.island.ai.ui.theme.NothingSuccess
 
 /**
@@ -131,8 +125,9 @@ fun DefaultDialerRoleRow(
         }
     }
 
+    val appTheme = LocalAppTheme.current
     val borderColor by animateColorAsState(
-        targetValue = if (isHeld) NothingSuccess.copy(alpha = 0.4f) else NothingDivider,
+        targetValue = if (isHeld) NothingSuccess.copy(alpha = 0.4f) else appTheme.divider,
         animationSpec = tween(200),
         label = "dialerBorder"
     )
@@ -141,7 +136,7 @@ fun DefaultDialerRoleRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(NothingPrimaryBackground)
+            .background(appTheme.background)
             .border(1.dp, borderColor, RoundedCornerShape(12.dp))
             .clickable { requestDialerRole() }
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -154,12 +149,12 @@ fun DefaultDialerRoleRow(
                     modifier = Modifier
                         .size(7.dp)
                         .clip(CircleShape)
-                        .background(if (isHeld) NothingSuccess else NothingPrimaryAccent)
+                        .background(if (isHeld) NothingSuccess else appTheme.accent)
                 )
                 Spacer(modifier = Modifier.width(7.dp))
                 Text(
                     text = "Set as Default Call Handler",
-                    color = NothingPrimaryText,
+                    color = appTheme.textPrimary,
                     fontSize = 13.5.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold
@@ -172,7 +167,7 @@ fun DefaultDialerRoleRow(
                 } else {
                     "Enables native in-call controls (Answer, Decline, Speaker, Hold) via IslandInCallService."
                 },
-                color = NothingSecondaryText,
+                color = appTheme.textSecondary,
                 fontSize = 11.5.sp,
                 lineHeight = 15.sp
             )
@@ -183,10 +178,10 @@ fun DefaultDialerRoleRow(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
-                .background(if (isHeld) NothingSuccess.copy(alpha = 0.15f) else NothingElevatedSurface)
+                .background(if (isHeld) NothingSuccess.copy(alpha = 0.15f) else appTheme.elevatedSurface)
                 .border(
                     1.dp,
-                    if (isHeld) NothingSuccess.copy(alpha = 0.5f) else NothingDivider,
+                    if (isHeld) NothingSuccess.copy(alpha = 0.5f) else appTheme.divider,
                     RoundedCornerShape(8.dp)
                 )
                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -194,7 +189,7 @@ fun DefaultDialerRoleRow(
         ) {
             Text(
                 text = if (isHeld) "ACTIVE" else "SET DEFAULT",
-                color = if (isHeld) NothingSuccess else NothingPrimaryText,
+                color = if (isHeld) NothingSuccess else appTheme.textPrimary,
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,

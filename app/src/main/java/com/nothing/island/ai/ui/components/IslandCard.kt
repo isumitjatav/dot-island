@@ -13,15 +13,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.nothing.island.ai.ui.theme.NothingCardBackground
-import com.nothing.island.ai.ui.theme.NothingDivider
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 
 @Composable
 fun IslandCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 20.dp,
-    backgroundColor: Color = NothingCardBackground,
-    borderColor: Color = NothingDivider,
+    backgroundColor: Color = LocalAppTheme.current.cardSurface,
+    borderColor: Color = LocalAppTheme.current.divider,
     contentPadding: Dp = 16.dp,
     content: @Composable BoxScope.() -> Unit
 ) {

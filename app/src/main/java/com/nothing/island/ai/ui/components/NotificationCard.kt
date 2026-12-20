@@ -388,13 +388,15 @@ fun NotificationCard(
     var dragY by remember { mutableFloatStateOf(0f) }
     val swipeThresholdPx = 40f
     val theme = com.nothing.island.ai.ui.theme.LocalIslandTheme.current
+    val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .clip(cardShape)
-            .background(theme.pillBackgroundColor)
-            .border(width = 1.dp, color = theme.borderColor, shape = cardShape)
+        modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+            modifier = modifier.fillMaxSize(),
+            style = pillStyle,
+            shape = cardShape,
+            showActiveGlyphDot = true,
+        )
             .then(
                 Modifier.pointerInput(notificationKey) {
                     detectDragGestures(
@@ -467,7 +469,7 @@ fun NotificationCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = state.appDisplayName.uppercase(),
-                        color = theme.textColorPrimary,
+                        color = pillStyle.textPrimary,
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
                         fontFamily = theme.bodyFont,
@@ -486,7 +488,7 @@ fun NotificationCard(
                 if (pageIndicator != null) {
                     Text(
                         text = pageIndicator,
-                        color = theme.textColorSecondary,
+                        color = pillStyle.textSecondary,
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -521,14 +523,11 @@ fun NotificationCard(
 
                     if (onCollapse != null) {
                         val collapseBg = when {
-                            theme.isInverted -> Color(0xFFE4E4E4)
-                            theme.isGlassmorphic -> Color(0xB3333333)
-                            else -> NothingDarkGray
+                            pillStyle.isLightSurface || theme.isInverted -> Color(0xFFE4E4E8)
+                            pillStyle.isFrostedGlass || theme.isGlassmorphic -> Color(0xA628282E)
+                            else -> pillStyle.surfaceColor
                         }
-                        val collapseText = when {
-                            theme.isInverted -> Color(0xFF000000)
-                            else -> NothingWhite
-                        }
+                        val collapseText = pillStyle.textPrimary
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
@@ -569,13 +568,13 @@ fun NotificationCard(
             // 3. Body: Message Container (clickable to open app if not replying)
             val isBodyClickable = notificationKey != null && onOpenContent != null && replyingActionIndex == null
             val bodyBg = when {
-                theme.isInverted -> Color(0xFFE4E4E4)
-                theme.isGlassmorphic -> Color(0xB3333333)
-                else -> NothingDarkGray
+                pillStyle.isLightSurface || theme.isInverted -> Color(0xFFE4E4E8)
+                pillStyle.isFrostedGlass || theme.isGlassmorphic -> Color(0xA628282E)
+                else -> pillStyle.surfaceColor
             }
             val bodyBorder = when {
-                theme.isGlassmorphic -> Color(0x28FFFFFF)
-                theme.isInverted -> Color(0xFFCCCCCC)
+                pillStyle.isFrostedGlass || theme.isGlassmorphic -> Color(0x28FFFFFF)
+                pillStyle.isLightSurface || theme.isInverted -> Color(0x1F000000)
                 else -> Color.Transparent
             }
             val bodyA11yDescription = com.nothing.island.ai.notifications.NotificationPlaceholderFormatter.accessibleDescription(

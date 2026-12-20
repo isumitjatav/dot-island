@@ -16,6 +16,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.CallMerge
 import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
@@ -66,8 +68,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
@@ -123,6 +127,23 @@ fun ActiveCallContent(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val telecomState by CallController.telecomState.collectAsState()
+    val recordingState by CallRecordingManager.state.collectAsState()
+    val callPrefs by remember {
+        com.nothing.island.ai.data.IslandPreferencesRepository.getInstance(context).callPreferencesFlow()
+    }.collectAsState(initial = CallPreferences.DEFAULTS)
+
+    var callerBitmap by remember(telecomState.callerNumber, telecomState.callerName) {
+        mutableStateOf<android.graphics.Bitmap?>(null)
+    }
+    LaunchedEffect(telecomState.callerNumber, telecomState.callerName) {
+        callerBitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            ContactResolver.resolveCaller(
+                context = context,
+                phoneNumber = telecomState.callerNumber,
+                fallbackName = telecomState.callerName,
+            ).photoBitmap
+        }
+    }
 
     // Auto-finish if no active or holding calls exist
     LaunchedEffect(telecomState.callCount, telecomState.callState) {
@@ -261,13 +282,23 @@ fun ActiveCallContent(onDismiss: () -> Unit) {
                         .border(2.dp, NothingDivider, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = telecomState.callerName.firstOrNull()?.uppercase() ?: "C",
-                        color = Color.White,
-                        fontSize = 36.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
-                    )
+                    val photo = callerBitmap
+                    if (photo != null && !photo.isRecycled) {
+                        Image(
+                            bitmap = photo.asImageBitmap(),
+                            contentDescription = telecomState.callerName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text(
+                            text = telecomState.callerName.firstOrNull()?.uppercase() ?: "C",
+                            color = Color.White,
+                            fontSize = 36.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -544,6 +575,23 @@ fun ActiveCallContent(onDismiss: () -> Unit) {
                             modifier = Modifier.weight(1f)
                         )
                     }
+                }
+
+                if (callPrefs.callRecordingOptIn && !telecomState.isIncoming) {
+                    FullScreenControlPill(
+                        label = if (recordingState.isRecording) "STOP REC • ${CallRecordingManager.formatDurationMs(recordingState.elapsedSeconds * 1000L)}" else "SILENT RECORD",
+                        icon = Icons.Rounded.FiberManualRecord,
+                        isActive = recordingState.isRecording,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            CallController.toggleRecord(
+                                context = context,
+                                callerName = telecomState.callerName,
+                                phoneNumber = telecomState.callerNumber,
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))

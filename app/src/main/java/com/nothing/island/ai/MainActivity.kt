@@ -48,6 +48,7 @@ import com.nothing.island.ai.battery.ChargingAnimationStyle
 import com.nothing.island.ai.data.IslandPreferencesRepository
 import com.nothing.island.ai.navigation.IslandDestination
 import com.nothing.island.ai.notifications.NotificationPreviewMode
+import com.nothing.island.ai.notifications.SystemHeadsUpController
 import com.nothing.island.ai.telephony.CallController
 import com.nothing.island.ai.ui.components.NothingBottomNavigation
 import com.nothing.island.ai.ui.screens.AnimationStudioScreen
@@ -159,11 +160,13 @@ class MainActivity : ComponentActivity() {
                 IslandSignatureTheme.resolve(preferences.presetName)
             }
 
+            val appTheme = preferences.appTheme
+
             CompositionLocalProvider(LocalIslandTheme provides signatureTheme) {
-                NothingIslandTheme {
+                NothingIslandTheme(appTheme = appTheme) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
-                        color = NothingTokens.NothingBlack
+                        color = appTheme.background
                     ) {
                         val currentDestination = remember { pendingDestinationState }
                         val geometry = cutoutGeometryState.value ?: remember { CutoutDetector.detectCutout(context) }
@@ -178,7 +181,7 @@ class MainActivity : ComponentActivity() {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(NothingTokens.NothingBlack)
+                                    .background(appTheme.background)
                             )
                         } else if (onboardingCompleted == false || reopenOnboarding.value) {
                             BackHandler(enabled = reopenOnboarding.value) {
@@ -228,14 +231,23 @@ class MainActivity : ComponentActivity() {
                                     lifecycleScope.launch {
                                         preferencesRepo.setOnboardingCompleted(true)
                                     }
-                                    if (hasOverlayPermissionState.value && !IslandOverlayService.isRunning) {
+                                    if (hasOverlayPermissionState.value &&
+                                        !IslandOverlayService.isRunning &&
+                                        !IslandAccessibilityService.isRunning
+                                    ) {
                                         IslandOverlayService.startService(this@MainActivity)
+                                        isServiceRunningState.value = true
+                                    } else if (IslandAccessibilityService.isRunning) {
+                                        val controller = IslandOverlayController.getInstance(applicationContext)
+                                        controller.setUserPaused(false)
+                                        IslandAccessibilityService.instance?.let { controller.attachAccessibilityOverlay(it) }
+                                        SystemHeadsUpController.syncPersistedMutePreferenceAsync(applicationContext)
                                         isServiceRunningState.value = true
                                     }
                                 },
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(NothingTokens.NothingBlack)
+                                    .background(appTheme.background)
                                     .statusBarsPadding()
                                     .navigationBarsPadding()
                             )
@@ -255,7 +267,7 @@ class MainActivity : ComponentActivity() {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(NothingTokens.NothingBlack)
+                            .background(appTheme.background)
                             .statusBarsPadding()
                     ) {
                         // Screen Container with Crossfade Transitions
@@ -288,11 +300,28 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             },
                                             onToggleService = {
-                                                if (IslandOverlayService.isRunning) {
-                                                    IslandOverlayService.stopService(this@MainActivity)
+                                                val controller = IslandOverlayController.getInstance(applicationContext)
+                                                if (isServiceRunningState.value) {
+                                                    if (IslandOverlayService.isRunning) {
+                                                        IslandOverlayService.stopService(this@MainActivity)
+                                                    }
+                                                    if (IslandAccessibilityService.isRunning) {
+                                                        controller.setUserPaused(true)
+                                                        SystemHeadsUpController(this@MainActivity).restoreSystemHeadsUpIfNoHostActive(
+                                                            isAccessibilityActive = false,
+                                                            isOverlayServiceActive = false
+                                                        )
+                                                    }
                                                     isServiceRunningState.value = false
                                                 } else {
-                                                    IslandOverlayService.startService(this@MainActivity)
+                                                    controller.setUserPaused(false)
+                                                    val a11yInstance = IslandAccessibilityService.instance
+                                                    if (IslandAccessibilityService.isRunning && a11yInstance != null) {
+                                                        controller.attachAccessibilityOverlay(a11yInstance)
+                                                        SystemHeadsUpController.syncPersistedMutePreferenceAsync(applicationContext)
+                                                    } else {
+                                                        IslandOverlayService.startService(this@MainActivity)
+                                                    }
                                                     isServiceRunningState.value = true
                                                 }
                                             },
@@ -403,7 +432,7 @@ class MainActivity : ComponentActivity() {
                             ModalBottomSheet(
                                 onDismissRequest = { showSettingsSheet.value = false },
                                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                                containerColor = Color(0xFF141414),
+                                containerColor = appTheme.cardSurface,
                                 contentWindowInsets = { WindowInsets.statusBars },
                                 dragHandle = {
                                     Box(
@@ -411,7 +440,7 @@ class MainActivity : ComponentActivity() {
                                             .padding(vertical = 12.dp)
                                             .size(width = 38.dp, height = 4.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0x60FFFFFF))
+                                            .background(appTheme.textMuted.copy(alpha = 0.6f))
                                     )
                                 }
                             ) {
@@ -486,7 +515,9 @@ class MainActivity : ComponentActivity() {
     private fun updateStates() {
         hasOverlayPermissionState.value = OverlayPermissionManager.hasOverlayPermission(this) ||
                 OverlayPermissionManager.isAccessibilityServiceEnabled(this)
-        isServiceRunningState.value = IslandOverlayService.isRunning || IslandAccessibilityService.isRunning
+        isServiceRunningState.value =
+            (IslandOverlayService.isRunning || IslandAccessibilityService.isRunning) &&
+                !IslandOverlayController.getInstance(applicationContext).isUserPaused
         hasNotificationPermissionState.value =
             com.nothing.island.ai.notifications.NotificationPermissionManager
                 .isNotificationListenerEnabled(this)

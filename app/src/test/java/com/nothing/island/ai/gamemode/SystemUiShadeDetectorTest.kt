@@ -103,4 +103,47 @@ class SystemUiShadeDetectorTest {
             )
         )
     }
+
+    @Test
+    fun systemUiAmbientWindowUpdatesAndStatusBarWindow_doNotFalseTriggerShadeOpen() {
+        // Ambient TYPE_WINDOWS_CHANGED updates from SystemUI (clock tick, privacy dot, status bar refresh)
+        // must never hide Dot Island while no shade opened.
+        assertEquals(
+            SystemShadeTransition.IGNORE,
+            SystemUiShadeDetector.detectShadeTransition(
+                eventType = AccessibilityEvent.TYPE_WINDOWS_CHANGED,
+                eventPackage = "com.android.systemui",
+                eventClassName = "com.android.systemui.shade.NotificationShadeWindowView",
+                eventText = "Notification shade.",
+                ownPackageName = ownPkg,
+                isShadeCurrentlyOpen = false,
+            )
+        )
+
+        // StatusBarWindow updates without drawer text must not hide the overlay.
+        assertEquals(
+            SystemShadeTransition.IGNORE,
+            SystemUiShadeDetector.detectShadeTransition(
+                eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+                eventPackage = "com.android.systemui",
+                eventClassName = "com.android.systemui.statusbar.phone.StatusBarWindowView",
+                eventText = null,
+                ownPackageName = ownPkg,
+                isShadeCurrentlyOpen = false,
+            )
+        )
+
+        // Privacy indicators / collapsed system UI panels stay ignored.
+        assertEquals(
+            SystemShadeTransition.IGNORE,
+            SystemUiShadeDetector.detectShadeTransition(
+                eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+                eventPackage = "com.android.systemui",
+                eventClassName = "com.android.systemui.privacy.PrivacyChip",
+                eventText = null,
+                ownPackageName = ownPkg,
+                isShadeCurrentlyOpen = false,
+            )
+        )
+    }
 }

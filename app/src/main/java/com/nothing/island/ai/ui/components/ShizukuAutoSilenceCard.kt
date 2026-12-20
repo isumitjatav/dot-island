@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,14 +53,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nothing.island.ai.IslandAccessibilityService
+import com.nothing.island.ai.IslandOverlayService
+import com.nothing.island.ai.data.IslandPreferencesRepository
 import com.nothing.island.ai.notifications.SystemHeadsUpController
-import com.nothing.island.ai.ui.theme.NothingDivider
-import com.nothing.island.ai.ui.theme.NothingElevatedSurface
-import com.nothing.island.ai.ui.theme.NothingMutedText
-import com.nothing.island.ai.ui.theme.NothingPrimaryAccent
-import com.nothing.island.ai.ui.theme.NothingPrimaryBackground
-import com.nothing.island.ai.ui.theme.NothingPrimaryText
-import com.nothing.island.ai.ui.theme.NothingSecondaryText
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 import com.nothing.island.ai.ui.theme.NothingSuccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -175,12 +173,28 @@ fun ShizukuAutoSilenceCard(
     val coroutineScope = rememberCoroutineScope()
 
     val headsUpController = remember { SystemHeadsUpController(context) }
+    val preferencesRepository = remember { IslandPreferencesRepository.getInstance(context) }
     var hasSecurePerm by remember { mutableStateOf(headsUpController.hasSecureSettingsPermission()) }
     var isMutedLive by remember { mutableStateOf(hasSecurePerm && headsUpController.isSystemHeadsUpMuted()) }
     var isInstalled by remember { mutableStateOf(isShizukuInstalled(context)) }
     var isRunning by remember { mutableStateOf(isShizukuRunning(context)) }
 
     var isExpanded by remember { mutableStateOf(initiallyExpanded || !hasSecurePerm) }
+
+    LaunchedEffect(Unit) {
+        if (hasSecurePerm) {
+            val desired = preferencesRepository.resolveDesiredAutoSilenceSystemPopups(
+                hasSecurePermission = true,
+                isSystemCurrentlyMuted = headsUpController.isSystemHeadsUpMuted()
+            )
+            if (desired && (IslandAccessibilityService.isRunning || IslandOverlayService.isRunning)) {
+                withContext(Dispatchers.IO) {
+                    headsUpController.syncDesiredMuteState(true)
+                }
+            }
+            isMutedLive = headsUpController.isSystemHeadsUpMuted()
+        }
+    }
 
     // Live update on resume
     DisposableEffect(lifecycleOwner) {
@@ -190,6 +204,20 @@ fun ShizukuAutoSilenceCard(
                 isMutedLive = hasSecurePerm && headsUpController.isSystemHeadsUpMuted()
                 isInstalled = isShizukuInstalled(context)
                 isRunning = isShizukuRunning(context)
+                if (hasSecurePerm) {
+                    coroutineScope.launch {
+                        val desired = preferencesRepository.resolveDesiredAutoSilenceSystemPopups(
+                            hasSecurePermission = true,
+                            isSystemCurrentlyMuted = headsUpController.isSystemHeadsUpMuted()
+                        )
+                        if (desired && (IslandAccessibilityService.isRunning || IslandOverlayService.isRunning)) {
+                            withContext(Dispatchers.IO) {
+                                headsUpController.syncDesiredMuteState(true)
+                            }
+                            isMutedLive = headsUpController.isSystemHeadsUpMuted()
+                        }
+                    }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -204,8 +232,9 @@ fun ShizukuAutoSilenceCard(
         label = "shizukuChevron"
     )
 
+    val appTheme = LocalAppTheme.current
     val cardBorderColor by animateColorAsState(
-        targetValue = if (hasSecurePerm) NothingSuccess.copy(alpha = 0.35f) else NothingDivider,
+        targetValue = if (hasSecurePerm) NothingSuccess.copy(alpha = 0.35f) else appTheme.divider,
         animationSpec = tween(180),
         label = "shizukuBorder"
     )
@@ -230,12 +259,12 @@ fun ShizukuAutoSilenceCard(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(if (hasSecurePerm) NothingSuccess else NothingPrimaryAccent)
+                                .background(if (hasSecurePerm) NothingSuccess else appTheme.accent)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Auto-Silence System Pop-ups",
-                            color = NothingPrimaryText,
+                            color = appTheme.textPrimary,
                             fontSize = 14.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
@@ -248,7 +277,7 @@ fun ShizukuAutoSilenceCard(
                         } else {
                             "Optional · Stop duplicate banners using Shizuku (no root or PC required)"
                         },
-                        color = NothingSecondaryText,
+                        color = appTheme.textSecondary,
                         fontSize = 12.sp,
                         lineHeight = 16.sp
                     )
@@ -260,13 +289,13 @@ fun ShizukuAutoSilenceCard(
                     modifier = Modifier
                         .size(30.dp)
                         .clip(CircleShape)
-                        .background(NothingElevatedSurface)
-                        .border(1.dp, NothingDivider, CircleShape),
+                        .background(appTheme.elevatedSurface)
+                        .border(1.dp, appTheme.divider, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "▼",
-                        color = NothingPrimaryText,
+                        color = appTheme.textPrimary,
                         fontSize = 11.sp,
                         modifier = Modifier.rotate(chevronRotation)
                     )
@@ -289,8 +318,8 @@ fun ShizukuAutoSilenceCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(NothingPrimaryBackground)
-                                .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
+                                .background(appTheme.background)
+                                .border(1.dp, appTheme.divider, RoundedCornerShape(10.dp))
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -298,7 +327,7 @@ fun ShizukuAutoSilenceCard(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Mute System Heads-Up Banners",
-                                    color = NothingPrimaryText,
+                                    color = appTheme.textPrimary,
                                     fontSize = 13.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold
@@ -310,7 +339,7 @@ fun ShizukuAutoSilenceCard(
                                     } else {
                                         "System popups are visible alongside Dot Island."
                                     },
-                                    color = NothingSecondaryText,
+                                    color = appTheme.textSecondary,
                                     fontSize = 11.5.sp,
                                     lineHeight = 15.sp
                                 )
@@ -325,6 +354,7 @@ fun ShizukuAutoSilenceCard(
                                             headsUpController.setSystemHeadsUpMuted(isChecked)
                                         }
                                         if (success) {
+                                            preferencesRepository.updateAutoSilenceSystemPopups(isChecked)
                                             isMutedLive = headsUpController.isSystemHeadsUpMuted()
                                         }
                                     }
@@ -337,7 +367,7 @@ fun ShizukuAutoSilenceCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(NothingPrimaryBackground)
+                                .background(appTheme.background)
                                 .border(1.dp, cardBorderColor, RoundedCornerShape(10.dp))
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -346,7 +376,7 @@ fun ShizukuAutoSilenceCard(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Shizuku Status",
-                                    color = NothingMutedText,
+                                    color = appTheme.textMuted,
                                     fontSize = 10.5.sp,
                                     fontFamily = FontFamily.Monospace,
                                     letterSpacing = 1.sp
@@ -358,7 +388,7 @@ fun ShizukuAutoSilenceCard(
                                         isInstalled -> "Shizuku Installed (Tap to Start)"
                                         else -> "Shizuku Not Installed"
                                     },
-                                    color = if (isInstalled && isRunning) NothingSuccess else NothingPrimaryText,
+                                    color = if (isInstalled && isRunning) NothingSuccess else appTheme.textPrimary,
                                     fontSize = 13.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold
@@ -370,8 +400,8 @@ fun ShizukuAutoSilenceCard(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isInstalled && isRunning) NothingPrimaryAccent else NothingElevatedSurface)
-                                    .border(1.dp, NothingDivider, RoundedCornerShape(8.dp))
+                                    .background(if (isInstalled && isRunning) appTheme.accent else appTheme.elevatedSurface)
+                                    .border(1.dp, appTheme.divider, RoundedCornerShape(8.dp))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         requestShizukuGrant(context)
@@ -381,7 +411,7 @@ fun ShizukuAutoSilenceCard(
                             ) {
                                 Text(
                                     text = if (isInstalled && isRunning) "GRANT" else "OPEN SHIZUKU",
-                                    color = if (isInstalled && isRunning) Color.White else NothingPrimaryText,
+                                    color = if (isInstalled && isRunning) appTheme.onAccent else appTheme.textPrimary,
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold
@@ -395,13 +425,13 @@ fun ShizukuAutoSilenceCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(NothingElevatedSurface)
-                                .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
+                                .background(appTheme.elevatedSurface)
+                                .border(1.dp, appTheme.divider, RoundedCornerShape(10.dp))
                                 .padding(12.dp)
                         ) {
                             Text(
                                 text = "HOW TO SETUP (4 EASY STEPS)",
-                                color = NothingMutedText,
+                                color = appTheme.textMuted,
                                 fontSize = 10.5.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
@@ -440,8 +470,8 @@ fun ShizukuAutoSilenceCard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(NothingElevatedSurface)
-                                    .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
+                                    .background(appTheme.elevatedSurface)
+                                    .border(1.dp, appTheme.divider, RoundedCornerShape(10.dp))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         if (isInstalled) {
@@ -461,7 +491,7 @@ fun ShizukuAutoSilenceCard(
                             ) {
                                 Text(
                                     text = if (isInstalled) "Open Shizuku" else "Get Shizuku",
-                                    color = NothingPrimaryText,
+                                    color = appTheme.textPrimary,
                                     fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold
@@ -473,8 +503,8 @@ fun ShizukuAutoSilenceCard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(NothingElevatedSurface)
-                                    .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
+                                    .background(appTheme.elevatedSurface)
+                                    .border(1.dp, appTheme.divider, RoundedCornerShape(10.dp))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         openShizukuVideoGuide(context)
@@ -485,12 +515,12 @@ fun ShizukuAutoSilenceCard(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         text = "▶  ",
-                                        color = NothingPrimaryAccent,
+                                        color = appTheme.accent,
                                         fontSize = 11.sp
                                     )
                                     Text(
                                         text = "Watch Video Guide",
-                                        color = NothingPrimaryText,
+                                        color = appTheme.textPrimary,
                                         fontSize = 12.sp,
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold
@@ -506,8 +536,8 @@ fun ShizukuAutoSilenceCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(NothingPrimaryBackground)
-                                .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
+                                .background(appTheme.background)
+                                .border(1.dp, appTheme.divider, RoundedCornerShape(10.dp))
                                 .padding(horizontal = 12.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -515,7 +545,7 @@ fun ShizukuAutoSilenceCard(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "OR GRANT VIA PC ADB (NO SHIZUKU APP)",
-                                    color = NothingMutedText,
+                                    color = appTheme.textMuted,
                                     fontSize = 9.5.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold
@@ -523,7 +553,7 @@ fun ShizukuAutoSilenceCard(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = adbCmd,
-                                    color = NothingSecondaryText,
+                                    color = appTheme.textSecondary,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
                                     lineHeight = 14.sp
@@ -533,10 +563,10 @@ fun ShizukuAutoSilenceCard(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (copiedAdb) NothingSuccess.copy(alpha = 0.2f) else NothingElevatedSurface)
+                                    .background(if (copiedAdb) NothingSuccess.copy(alpha = 0.2f) else appTheme.elevatedSurface)
                                     .border(
                                         1.dp,
-                                        if (copiedAdb) NothingSuccess else NothingDivider,
+                                        if (copiedAdb) NothingSuccess else appTheme.divider,
                                         RoundedCornerShape(8.dp)
                                     )
                                     .clickable {
@@ -550,7 +580,7 @@ fun ShizukuAutoSilenceCard(
                             ) {
                                 Text(
                                     text = if (copiedAdb) "COPIED" else "COPY",
-                                    color = if (copiedAdb) NothingSuccess else NothingPrimaryText,
+                                    color = if (copiedAdb) NothingSuccess else appTheme.textPrimary,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold
@@ -570,6 +600,7 @@ private fun WalkthroughStepRow(
     title: String,
     description: String
 ) {
+    val appTheme = LocalAppTheme.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top
@@ -578,13 +609,13 @@ private fun WalkthroughStepRow(
             modifier = Modifier
                 .size(20.dp)
                 .clip(CircleShape)
-                .background(NothingPrimaryBackground)
-                .border(1.dp, NothingDivider, CircleShape),
+                .background(appTheme.background)
+                .border(1.dp, appTheme.divider, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = stepNumber,
-                color = NothingPrimaryText,
+                color = appTheme.textPrimary,
                 fontSize = 10.5.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold
@@ -596,7 +627,7 @@ private fun WalkthroughStepRow(
         Column {
             Text(
                 text = title,
-                color = NothingPrimaryText,
+                color = appTheme.textPrimary,
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold
@@ -604,7 +635,7 @@ private fun WalkthroughStepRow(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = description,
-                color = NothingSecondaryText,
+                color = appTheme.textSecondary,
                 fontSize = 11.sp,
                 lineHeight = 15.sp
             )

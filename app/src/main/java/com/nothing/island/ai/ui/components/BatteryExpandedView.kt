@@ -109,13 +109,15 @@ fun BatteryExpandedView(
     )
 
     val theme = com.nothing.island.ai.ui.theme.LocalIslandTheme.current
+    val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .clip(cardShape)
-            .background(theme.pillBackgroundColor)
-            .border(1.dp, if (theme.isGlassmorphic) Color(0x38FFFFFF) else borderColor, cardShape)
+        modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+            modifier = modifier.fillMaxSize(),
+            style = pillStyle,
+            shape = cardShape,
+            showActiveGlyphDot = isCharging,
+        )
             .drawWithContent {
                 drawContent()
                 if (isCharging && !preferences.reducedMotion) {
@@ -221,7 +223,7 @@ fun BatteryExpandedView(
                 ) {
                     Text(
                         text = if (isCharging) "CHARGING INTELLIGENCE" else "BATTERY INTELLIGENCE",
-                        color = NothingWhite,
+                        color = pillStyle.textPrimary,
                         fontSize = 11.5.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,

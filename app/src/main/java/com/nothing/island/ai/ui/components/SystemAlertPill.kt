@@ -91,12 +91,19 @@ fun SystemAlertPill(
         cutoutType = cutoutType,
     )
 
+    val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
+    val resolvedIconColor = if (pillStyle.isLightSurface && (iconColor == NothingWhite || iconColor == Color.White || iconColor.alpha < 0.75f && (iconColor.red > 0.9f && iconColor.green > 0.9f && iconColor.blue > 0.9f))) {
+        pillStyle.textPrimary.copy(alpha = iconColor.alpha)
+    } else {
+        iconColor
+    }
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .clip(pillShape)
-            .background(NothingBlack)
-            .border(1.dp, NothingBorder, pillShape)
+        modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+            modifier = modifier.fillMaxSize(),
+            style = pillStyle,
+            shape = pillShape,
+            showActiveGlyphDot = true,
+        )
             .padding(horizontal = 14.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -109,25 +116,25 @@ fun SystemAlertPill(
             Canvas(modifier = Modifier.size(18.dp)) {
                 when (event) {
                     is IslandEvent.RingerModeChanged -> {
-                        drawBellIcon(this, iconColor, event.ringerMode == RingerState.SILENT)
+                        drawBellIcon(this, resolvedIconColor, event.ringerMode == RingerState.SILENT)
                     }
                     is IslandEvent.TorchStateChanged -> {
-                        drawTorchIcon(this, iconColor, event.isEnabled)
+                        drawTorchIcon(this, resolvedIconColor, event.isEnabled)
                     }
                     is IslandEvent.WifiStateChanged -> {
-                        drawWifiIcon(this, iconColor, event.isConnected)
+                        drawWifiIcon(this, resolvedIconColor, event.isConnected)
                     }
                     is IslandEvent.DndStateChanged -> {
-                        drawMoonIcon(this, iconColor, event.isEnabled)
+                        drawMoonIcon(this, resolvedIconColor, event.isEnabled)
                     }
                     is IslandEvent.BatteryThresholdWarning -> {
-                        drawBatteryIcon(this, iconColor, event.batteryLevel)
+                        drawBatteryIcon(this, resolvedIconColor, event.batteryLevel)
                     }
                     is IslandEvent.DeviceUnlocked -> {
-                        drawLockIcon(this, iconColor, isUnlocked = true)
+                        drawLockIcon(this, resolvedIconColor, isUnlocked = true)
                     }
                     else -> {
-                        drawCircle(color = iconColor, radius = size.minDimension / 4)
+                        drawCircle(color = resolvedIconColor, radius = size.minDimension / 4)
                     }
                 }
             }
@@ -137,7 +144,7 @@ fun SystemAlertPill(
             // Label
             Text(
                 text = titleText.uppercase(),
-                color = iconColor,
+                color = resolvedIconColor,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
@@ -149,7 +156,7 @@ fun SystemAlertPill(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = statusText.uppercase(),
-                    color = NothingWhite.copy(alpha = 0.7f),
+                    color = pillStyle.textSecondary,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = FontFamily.Monospace,

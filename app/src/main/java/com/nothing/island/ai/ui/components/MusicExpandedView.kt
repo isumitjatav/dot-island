@@ -192,20 +192,18 @@ fun MusicExpandedView(
         else -> NothingWhite
     }
 
+    val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
+    val glowBorderOverride = if (trackState.isPlaying && preferences.glowIntensity > 0f && pillStyle.mode == com.nothing.island.ai.ui.theme.PillThemeMode.PITCH_BLACK) {
+        accentColor.copy(alpha = 0.35f * preferences.glowIntensity)
+    } else null
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .clip(cardShape)
-            .background(theme.pillBackgroundColor)
-            .border(
-                1.dp,
-                if (trackState.isPlaying && preferences.glowIntensity > 0f) {
-                    accentColor.copy(alpha = 0.35f * preferences.glowIntensity)
-                } else {
-                    theme.borderColor
-                },
-                cardShape
-            )
+        modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+            modifier = modifier.fillMaxSize(),
+            style = pillStyle,
+            shape = cardShape,
+            overrideBorderColor = glowBorderOverride,
+            showActiveGlyphDot = trackState.isPlaying,
+        )
             .pointerInput(Unit) {
                 var dragX = 0f
                 var dragY = 0f
@@ -266,23 +264,13 @@ fun MusicExpandedView(
 
             // 2. Header Row: Source app, Audio device output, and Collapse chip
             val outputPillBg = when {
-                theme.isInverted -> Color(0xFFE4E4E4)
-                theme.isGlassmorphic -> Color(0xB3333333)
-                else -> NothingDarkGray
+                pillStyle.isLightSurface || theme.isInverted -> Color(0xFFE4E4E8)
+                pillStyle.isFrostedGlass || theme.isGlassmorphic -> Color(0xA628282E)
+                else -> pillStyle.surfaceColor
             }
-            val outputPillText = when {
-                theme.isInverted -> Color(0xFF000000)
-                else -> NothingMutedText
-            }
-            val collapseBg = when {
-                theme.isInverted -> Color(0xFFE4E4E4)
-                theme.isGlassmorphic -> Color(0xB3333333)
-                else -> NothingDarkGray
-            }
-            val collapseText = when {
-                theme.isInverted -> Color(0xFF000000)
-                else -> NothingWhite
-            }
+            val outputPillText = pillStyle.textSecondary
+            val collapseBg = outputPillBg
+            val collapseText = pillStyle.textPrimary
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

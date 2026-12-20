@@ -39,7 +39,8 @@ data class NotificationPreferences(
     val excludedPackages: Set<String> = emptySet(),               // Blacklisted package names
     val syncDismissWithAndroid: Boolean = false,                 // Default: OFF. When true, user dismissal syncs to Android shade
     val swipeToDismissEnabled: Boolean = true,                    // REQ-49: Direct horizontal swipe-to-dismiss gesture
-    val hideSystemNotification: Boolean = false                   // Hide the duplicate system heads-up when the island shows the alert
+    val hideSystemNotification: Boolean = false,                  // Hide the duplicate system heads-up when the island shows the alert
+    val autoSilenceSystemPopups: Boolean = false                  // Persist user's "Mute System Heads-Up Banners" toggle across Accessibility reconnects
 ) {
     companion object {
         val DEFAULTS = NotificationPreferences()

@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 import com.nothing.island.ai.ui.theme.NothingTokens
 
 /**
@@ -45,19 +46,20 @@ fun <T> NothingSegmentedControl(
     labelProvider: (T) -> String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    activeColor: Color = NothingTokens.NothingSurfaceHigh,
-    activeBorderColor: Color = NothingTokens.NothingBorderProminent
+    activeColor: Color = LocalAppTheme.current.elevatedSurface,
+    activeBorderColor: Color = LocalAppTheme.current.borderProminent
 ) {
     val haptic = LocalHapticFeedback.current
+    val appTheme = LocalAppTheme.current
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(NothingTokens.ControlRadius))
-            .background(NothingTokens.NothingSurfaceLowest)
+            .background(appTheme.secondaryBackground)
             .border(
                 width = 1.dp,
-                color = NothingTokens.NothingBorderSubtle,
+                color = appTheme.borderSubtle,
                 shape = RoundedCornerShape(NothingTokens.ControlRadius)
             )
             .padding(3.dp)
@@ -84,11 +86,11 @@ fun <T> NothingSegmentedControl(
 
                 val textColor by animateColorAsState(
                     targetValue = if (isSelected) {
-                        NothingTokens.NothingTextPrimary
+                        appTheme.textPrimary
                     } else if (enabled) {
-                        NothingTokens.NothingTextSecondary
+                        appTheme.textSecondary
                     } else {
-                        NothingTokens.NothingTextDisabled
+                        appTheme.textMuted
                     },
                     animationSpec = tween(durationMillis = 180),
                     label = "SegmentText"

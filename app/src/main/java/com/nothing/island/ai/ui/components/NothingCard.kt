@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 import com.nothing.island.ai.ui.theme.NothingTokens
 
 /**
@@ -68,21 +69,22 @@ fun NothingCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val appTheme = LocalAppTheme.current
 
     val backgroundColor = customBackgroundColor ?: when (variant) {
-        NothingCardVariant.STANDARD -> NothingTokens.NothingSurfaceLow
-        NothingCardVariant.ELEVATED -> NothingTokens.NothingSurfaceMedium
-        NothingCardVariant.ACCENT_BORDER -> NothingTokens.NothingSurfaceLow
-        NothingCardVariant.PREVIEW_WELL -> NothingTokens.NothingSurfaceLowest
+        NothingCardVariant.STANDARD -> appTheme.cardSurface
+        NothingCardVariant.ELEVATED -> appTheme.elevatedSurface
+        NothingCardVariant.ACCENT_BORDER -> appTheme.cardSurface
+        NothingCardVariant.PREVIEW_WELL -> appTheme.secondaryBackground
         NothingCardVariant.TRANSPARENT -> Color.Transparent
     }
 
     val borderColor = customBorderColor ?: when (variant) {
-        NothingCardVariant.STANDARD -> NothingTokens.NothingBorderSubtle
-        NothingCardVariant.ELEVATED -> NothingTokens.NothingBorderProminent
-        NothingCardVariant.ACCENT_BORDER -> NothingTokens.NothingRed
-        NothingCardVariant.PREVIEW_WELL -> NothingTokens.NothingBorderSubtle
-        NothingCardVariant.TRANSPARENT -> NothingTokens.NothingBorderSubtle
+        NothingCardVariant.STANDARD -> appTheme.borderSubtle
+        NothingCardVariant.ELEVATED -> appTheme.borderProminent
+        NothingCardVariant.ACCENT_BORDER -> appTheme.accent
+        NothingCardVariant.PREVIEW_WELL -> appTheme.borderSubtle
+        NothingCardVariant.TRANSPARENT -> appTheme.borderSubtle
     }
 
     val animatedBorderColor by animateColorAsState(
@@ -131,6 +133,7 @@ fun NothingSectionHeader(
     badgeText: String? = null,
     isAccent: Boolean = false
 ) {
+    val appTheme = LocalAppTheme.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -142,14 +145,14 @@ fun NothingSectionHeader(
                 modifier = Modifier
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(NothingTokens.NothingRed)
+                    .background(appTheme.accent)
             )
             Spacer(modifier = Modifier.size(8.dp))
         }
 
         Text(
             text = title.uppercase(),
-            color = if (isAccent) NothingTokens.NothingRed else NothingTokens.NothingTextSecondary,
+            color = if (isAccent) appTheme.accent else appTheme.textSecondary,
             fontSize = 12.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
@@ -161,13 +164,13 @@ fun NothingSectionHeader(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(NothingTokens.BadgeRadius))
-                    .background(NothingTokens.NothingSurfaceMedium)
-                    .border(1.dp, NothingTokens.NothingBorderSubtle, RoundedCornerShape(NothingTokens.BadgeRadius))
+                    .background(appTheme.elevatedSurface)
+                    .border(1.dp, appTheme.borderSubtle, RoundedCornerShape(NothingTokens.BadgeRadius))
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = badgeText.uppercase(),
-                    color = NothingTokens.NothingTextTertiary,
+                    color = appTheme.textMuted,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold

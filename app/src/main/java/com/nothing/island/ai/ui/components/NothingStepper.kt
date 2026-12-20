@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 import com.nothing.island.ai.ui.theme.NothingTokens
 
 /**
@@ -57,9 +58,10 @@ fun NothingStepperSlider(
     label: String? = null,
     formattedValue: String? = null,
     enabled: Boolean = true,
-    activeColor: Color = NothingTokens.NothingRed
+    activeColor: Color = LocalAppTheme.current.accent
 ) {
     val haptic = LocalHapticFeedback.current
+    val appTheme = LocalAppTheme.current
     val canDecrement = enabled && value > valueRange.start
     val canIncrement = enabled && value < valueRange.endInclusive
     var isSliderInteracting by remember { mutableStateOf(false) }
@@ -73,12 +75,12 @@ fun NothingStepperSlider(
         label = "StepperBadgeScale",
     )
     val badgeBg by animateColorAsState(
-        targetValue = if (isSliderInteracting) activeColor.copy(alpha = 0.22f) else NothingTokens.NothingSurfaceMedium,
+        targetValue = if (isSliderInteracting) activeColor.copy(alpha = 0.22f) else appTheme.elevatedSurface,
         animationSpec = tween(durationMillis = 150),
         label = "StepperBadgeBg",
     )
     val badgeBorder by animateColorAsState(
-        targetValue = if (isSliderInteracting) activeColor else NothingTokens.NothingBorderSubtle,
+        targetValue = if (isSliderInteracting) activeColor else appTheme.borderSubtle,
         animationSpec = tween(durationMillis = 150),
         label = "StepperBadgeBorder",
     )
@@ -97,7 +99,7 @@ fun NothingStepperSlider(
                 if (label != null) {
                     Text(
                         text = label,
-                        color = if (enabled) NothingTokens.NothingTextPrimary else NothingTokens.NothingTextDisabled,
+                        color = if (enabled) appTheme.textPrimary else appTheme.textMuted,
                         fontSize = 14.sp,
                         fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Medium
@@ -118,7 +120,7 @@ fun NothingStepperSlider(
                     ) {
                         Text(
                             text = formattedValue,
-                            color = if (enabled) NothingTokens.NothingTextPrimary else NothingTokens.NothingTextDisabled,
+                            color = if (enabled) appTheme.textPrimary else appTheme.textMuted,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
@@ -186,14 +188,15 @@ fun NothingStepperButton(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val appTheme = LocalAppTheme.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val backgroundColor by animateColorAsState(
         targetValue = when {
-            !enabled -> NothingTokens.NothingSurfaceLow
-            isPressed -> NothingTokens.NothingSurfaceHighest
-            else -> NothingTokens.NothingSurfaceMedium
+            !enabled -> appTheme.cardSurface
+            isPressed -> appTheme.divider
+            else -> appTheme.elevatedSurface
         },
         animationSpec = tween(durationMillis = 120),
         label = "StepperBg"
@@ -202,15 +205,15 @@ fun NothingStepperButton(
     val borderColor by animateColorAsState(
         targetValue = when {
             !enabled -> Color.Transparent
-            isPressed -> NothingTokens.NothingRed
-            else -> NothingTokens.NothingBorderSubtle
+            isPressed -> appTheme.accent
+            else -> appTheme.borderSubtle
         },
         animationSpec = tween(durationMillis = 120),
         label = "StepperBorder"
     )
 
     val contentColor by animateColorAsState(
-        targetValue = if (enabled) NothingTokens.NothingTextPrimary else NothingTokens.NothingTextDisabled,
+        targetValue = if (enabled) appTheme.textPrimary else appTheme.textMuted,
         animationSpec = tween(durationMillis = 150),
         label = "StepperText"
     )

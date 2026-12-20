@@ -90,29 +90,28 @@ fun NotificationCompactView(
     }
 
     val theme = com.nothing.island.ai.ui.theme.LocalIslandTheme.current
-    val pillBorderColor = when {
-        theme.isGlassmorphic -> Color(0x45FFFFFF)
-        theme.isInverted -> Color(0xFFD0D0D0)
-        else -> theme.borderColor
-    }
+    val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
 
     val hasOtp = !event.extractedOtpCode.isNullOrBlank()
     val pillWidth = if (hasOtp) 248.dp else 200.dp
     val rightWingWidth = if (hasOtp) 121.dp else 73.dp
 
     Box(
-        modifier = modifier
-            .width(pillWidth)
-            .height(if (isWaterdrop) 40.dp else 36.dp)
-            .clip(pillShape)
-            .background(theme.pillBackgroundColor)
-            .border(1.dp, pillBorderColor, pillShape)
+        modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+            modifier = modifier
+                .width(pillWidth)
+                .height(if (isWaterdrop) 40.dp else 36.dp),
+            style = pillStyle,
+            shape = pillShape,
+            showActiveGlyphDot = true,
+        )
             .islandProgressBorder(
                 shape = pillShape,
+                baseBorderColor = Color.Transparent,
                 progressState = event.progressState,
                 progress = event.progress,
                 maxProgress = event.maxProgress,
-                accentColor = theme.accentColor
+                accentColor = pillStyle.accentColor
             )
             .then(
                 if (onSwipeDismiss != null) {
@@ -216,7 +215,7 @@ fun NotificationCompactView(
                 } else {
                     Text(
                         text = rightWingText,
-                        color = theme.textColorPrimary,
+                        color = pillStyle.textPrimary,
                         fontSize = 11.sp,
                         lineHeight = 15.sp,
                         fontFamily = theme.bodyFont,

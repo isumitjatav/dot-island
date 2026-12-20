@@ -1,7 +1,10 @@
 package com.nothing.island.ai.ui.screens
 
+import android.Manifest
 import android.content.Intent
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -57,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nothing.island.ai.data.IslandPreferencesRepository
 import com.nothing.island.ai.telephony.CallPreferences
+import com.nothing.island.ai.telephony.CallRecordingManager
+import com.nothing.island.ai.ui.components.CallRecordingsSheet
 import com.nothing.island.ai.ui.components.NothingCard
 import com.nothing.island.ai.ui.components.NothingCardVariant
 import com.nothing.island.ai.ui.components.NothingSectionHeader
@@ -77,8 +82,18 @@ fun CallStudioScreen(onNavigateBack: () -> Unit, modifier: Modifier = Modifier) 
     val context = LocalContext.current
     val repository = remember { IslandPreferencesRepository.getInstance(context) }
     val prefs by repository.callPreferencesFlow().collectAsState(initial = CallPreferences.DEFAULTS)
+    val recordingsList by CallRecordingManager.recordings.collectAsState()
+    var showRecordingsSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
+
+    val recordPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            scope.launch { repository.updateCallPreferences(prefs.copy(callRecordingOptIn = true)) }
+        }
+    }
 
     fun update(transform: (CallPreferences) -> CallPreferences) {
         scope.launch { repository.updateCallPreferences(transform(prefs)) }
@@ -250,7 +265,44 @@ fun CallStudioScreen(onNavigateBack: () -> Unit, modifier: Modifier = Modifier) 
                     onCheckedChange = { enabled -> update { it.copy(otherAppsCalls = enabled) } },
                     badgeText = "VOIP",
                 )
+                NothingSwitchRow(
+                    title = "Silent Call Recording (Opt-In)",
+                    description = "Adds a silent Record control on Call Card with no announcement sound.",
+                    checked = prefs.callRecordingOptIn,
+                    onCheckedChange = { enabled ->
+                        if (enabled && !CallRecordingManager.hasRecordPermission(context)) {
+                            recordPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            update { it.copy(callRecordingOptIn = enabled) }
+                        }
+                    },
+                    badgeText = if (prefs.callRecordingOptIn) "OPT-IN" else "OFF",
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(NothingTokens.NothingSurfaceMedium)
+                        .border(1.dp, NothingTokens.NothingBorderSubtle, RoundedCornerShape(10.dp))
+                        .clickable {
+                            CallRecordingManager.refreshRecordings(context)
+                            showRecordingsSheet = true
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Saved Call Recordings", color = NothingPrimaryText, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                        Text("${recordingsList.size} local clip(s) stored in Music/DotIslandRecordings", color = NothingSecondaryText, fontSize = 10.5.sp)
+                    }
+                    Text("OPEN", color = NothingPrimaryAccent, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                }
             }
+        }
+
+        if (showRecordingsSheet) {
+            CallRecordingsSheet(onDismiss = { showRecordingsSheet = false })
         }
 
         Spacer(Modifier.height(24.dp))

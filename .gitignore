@@ -52,3 +52,10 @@ captures/
 # OS specific files
 .DS_Store
 Thumbs.db
+
+# Local AI agent skills, rules, workflows & knowledge graphs
+.agents/
+.agent/
+.impeccable/
+graphify-out/
+.graphify/

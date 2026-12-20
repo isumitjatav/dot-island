@@ -57,13 +57,7 @@ import com.nothing.island.ai.ui.components.IslandCard
 import com.nothing.island.ai.ui.components.NothingStepperSlider
 import com.nothing.island.ai.ui.components.NothingSwitch
 import com.nothing.island.ai.ui.components.SectionHeader
-import com.nothing.island.ai.ui.theme.NothingDivider
-import com.nothing.island.ai.ui.theme.NothingElevatedSurface
-import com.nothing.island.ai.ui.theme.NothingMutedText
-import com.nothing.island.ai.ui.theme.NothingPrimaryAccent
-import com.nothing.island.ai.ui.theme.NothingPrimaryBackground
-import com.nothing.island.ai.ui.theme.NothingPrimaryText
-import com.nothing.island.ai.ui.theme.NothingSecondaryText
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 import com.nothing.island.ai.ui.theme.NothingSuccess
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -92,6 +86,7 @@ fun NotificationStudioScreen(
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    val appTheme = LocalAppTheme.current
 
     var timersEnabled by remember { mutableStateOf(systemPrefs.systemEventsEnabled) }
     var isAllowedAppsExpanded by remember { mutableStateOf(false) }
@@ -125,7 +120,7 @@ fun NotificationStudioScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(NothingPrimaryBackground)
+            .background(appTheme.background)
             .verticalScroll(scrollState)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -143,12 +138,12 @@ fun NotificationStudioScreen(
                         modifier = Modifier
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(NothingPrimaryAccent)
+                            .background(appTheme.accent)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "ALERTS & SIGNALS",
-                        color = NothingPrimaryText,
+                        color = appTheme.textPrimary,
                         fontSize = 18.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -157,7 +152,7 @@ fun NotificationStudioScreen(
                 }
                 Text(
                     text = "ACTIVE ISLAND MODULES",
-                    color = NothingMutedText,
+                    color = appTheme.textMuted,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     letterSpacing = 1.sp
@@ -171,7 +166,7 @@ fun NotificationStudioScreen(
         SectionHeader(
             title = "ACTIVE CHANNELS",
             badgeText = "SURGICAL",
-            badgeColor = NothingPrimaryAccent
+            badgeColor = appTheme.accent
         )
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -271,7 +266,7 @@ fun NotificationStudioScreen(
         SectionHeader(
             title = "PHONE CALLS",
             badgeText = "CALLS",
-            badgeColor = NothingPrimaryAccent
+            badgeColor = appTheme.accent
         )
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -309,7 +304,7 @@ fun NotificationStudioScreen(
         SectionHeader(
             title = "PREVENT DOUBLE BANNERS",
             badgeText = "RECOMMENDED",
-            badgeColor = NothingPrimaryAccent
+            badgeColor = appTheme.accent
         )
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -321,7 +316,7 @@ fun NotificationStudioScreen(
         SectionHeader(
             title = "APPLICATION PERMISSIONS",
             badgeText = if (notifPrefs.excludedPackages.isEmpty()) "ALL ACTIVE" else "${installedApps.size - notifPrefs.excludedPackages.size} ACTIVE",
-            badgeColor = NothingPrimaryAccent
+            badgeColor = appTheme.accent
         )
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -348,7 +343,7 @@ fun NotificationStudioScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Allowed Applications",
-                            color = NothingPrimaryText,
+                            color = appTheme.textPrimary,
                             fontSize = 14.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
@@ -360,7 +355,7 @@ fun NotificationStudioScreen(
                             } else {
                                 "${notifPrefs.excludedPackages.size} apps suppressed from displaying"
                             },
-                            color = NothingSecondaryText,
+                            color = appTheme.textSecondary,
                             fontSize = 12.sp
                         )
                     }
@@ -371,13 +366,13 @@ fun NotificationStudioScreen(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .background(NothingElevatedSurface)
-                            .border(1.dp, NothingDivider, CircleShape),
+                            .background(appTheme.elevatedSurface)
+                            .border(1.dp, appTheme.divider, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "▼",
-                            color = NothingPrimaryText,
+                            color = appTheme.textPrimary,
                             fontSize = 11.sp,
                             modifier = Modifier.rotate(chevronRotation)
                         )
@@ -402,7 +397,7 @@ fun NotificationStudioScreen(
                             placeholder = {
                                 Text(
                                     text = "Search apps...",
-                                    color = NothingMutedText,
+                                    color = appTheme.textMuted,
                                     fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace
                                 )
@@ -410,12 +405,12 @@ fun NotificationStudioScreen(
                             singleLine = true,
                             shape = RoundedCornerShape(10.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = NothingElevatedSurface,
-                                unfocusedContainerColor = NothingElevatedSurface,
-                                focusedBorderColor = NothingPrimaryAccent,
-                                unfocusedBorderColor = NothingDivider,
-                                focusedTextColor = NothingPrimaryText,
-                                unfocusedTextColor = NothingPrimaryText
+                                focusedContainerColor = appTheme.elevatedSurface,
+                                unfocusedContainerColor = appTheme.elevatedSurface,
+                                focusedBorderColor = appTheme.accent,
+                                unfocusedBorderColor = appTheme.divider,
+                                focusedTextColor = appTheme.textPrimary,
+                                unfocusedTextColor = appTheme.textPrimary
                             )
                         )
 
@@ -432,8 +427,8 @@ fun NotificationStudioScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(NothingElevatedSurface)
-                                    .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
+                                    .background(appTheme.elevatedSurface)
+                                    .border(1.dp, appTheme.divider, RoundedCornerShape(10.dp))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         coroutineScope.launch {
@@ -457,13 +452,13 @@ fun NotificationStudioScreen(
                                     Column {
                                         Text(
                                             text = label,
-                                            color = NothingPrimaryText,
+                                            color = appTheme.textPrimary,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Medium
                                         )
                                         Text(
                                             text = pkg,
-                                            color = NothingMutedText,
+                                            color = appTheme.textMuted,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
                                             maxLines = 1
@@ -488,15 +483,15 @@ fun NotificationStudioScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(NothingElevatedSurface)
-                                    .border(1.dp, NothingDivider, RoundedCornerShape(8.dp))
+                                    .background(appTheme.elevatedSurface)
+                                    .border(1.dp, appTheme.divider, RoundedCornerShape(8.dp))
                                     .clickable { showAllApps = true }
                                     .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = "SHOW ALL (${filteredApps.size} APPS)",
-                                    color = NothingPrimaryAccent,
+                                    color = appTheme.accent,
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold
@@ -514,7 +509,7 @@ fun NotificationStudioScreen(
         SectionHeader(
             title = "BEHAVIOUR & PRIVACY",
             badgeText = "ADVANCED",
-            badgeColor = NothingPrimaryAccent
+            badgeColor = appTheme.accent
         )
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -540,7 +535,7 @@ fun NotificationStudioScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Alert Behaviour & Privacy",
-                            color = NothingPrimaryText,
+                            color = appTheme.textPrimary,
                             fontSize = 14.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
@@ -548,7 +543,7 @@ fun NotificationStudioScreen(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "Sensitive content, popup duration, auto-expand, and gestures",
-                            color = NothingSecondaryText,
+                            color = appTheme.textSecondary,
                             fontSize = 12.sp
                         )
                     }
@@ -559,13 +554,13 @@ fun NotificationStudioScreen(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .background(NothingElevatedSurface)
-                            .border(1.dp, NothingDivider, CircleShape),
+                            .background(appTheme.elevatedSurface)
+                            .border(1.dp, appTheme.divider, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "▼",
-                            color = NothingPrimaryText,
+                            color = appTheme.textPrimary,
                             fontSize = 11.sp,
                             modifier = Modifier.rotate(privacyRotation)
                         )
@@ -636,7 +631,7 @@ fun NotificationStudioScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 text = "POPUP VISIBILITY DURATION",
-                                color = NothingMutedText,
+                                color = appTheme.textMuted,
                                 fontSize = 10.5.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
@@ -677,8 +672,9 @@ private fun AlertChannelCard(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val appTheme = LocalAppTheme.current
     val borderColor by animateColorAsState(
-        targetValue = if (item.isEnabled) NothingPrimaryAccent.copy(alpha = 0.5f) else NothingDivider,
+        targetValue = if (item.isEnabled) appTheme.accent.copy(alpha = 0.5f) else appTheme.divider,
         animationSpec = tween(180),
         label = "alertBorder"
     )
@@ -686,7 +682,7 @@ private fun AlertChannelCard(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(NothingElevatedSurface)
+            .background(appTheme.elevatedSurface)
             .border(1.dp, borderColor, RoundedCornerShape(16.dp))
             .clickable { onToggle() }
             .padding(14.dp)
@@ -702,13 +698,13 @@ private fun AlertChannelCard(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(if (item.isEnabled) NothingPrimaryAccent.copy(alpha = 0.15f) else Color(0xFF1F1F1F))
-                        .border(1.dp, if (item.isEnabled) NothingPrimaryAccent else Color(0x22FFFFFF), CircleShape),
+                        .background(if (item.isEnabled) appTheme.accent.copy(alpha = 0.15f) else appTheme.cardSurface)
+                        .border(1.dp, if (item.isEnabled) appTheme.accent else appTheme.borderSubtle, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = item.glyph,
-                        color = if (item.isEnabled) NothingPrimaryAccent else NothingMutedText,
+                        color = if (item.isEnabled) appTheme.accent else appTheme.textMuted,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -724,7 +720,7 @@ private fun AlertChannelCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = item.title,
-                        color = NothingPrimaryText,
+                        color = appTheme.textPrimary,
                         fontSize = 14.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
@@ -734,13 +730,13 @@ private fun AlertChannelCard(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(if (item.isEnabled) NothingSuccess else NothingMutedText)
+                            .background(if (item.isEnabled) NothingSuccess else appTheme.textMuted)
                     )
                 }
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = item.subtitle,
-                    color = NothingSecondaryText,
+                    color = appTheme.textSecondary,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
@@ -757,6 +753,7 @@ private fun BehaviorToggleRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val appTheme = LocalAppTheme.current
 
     Row(
         modifier = Modifier
@@ -772,14 +769,14 @@ private fun BehaviorToggleRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = NothingPrimaryText,
+                color = appTheme.textPrimary,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Medium
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                color = NothingSecondaryText,
+                color = appTheme.textSecondary,
                 fontSize = 11.5.sp,
                 lineHeight = 15.sp
             )

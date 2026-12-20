@@ -40,6 +40,10 @@ object ContactResolver {
 
     private val contactMetaCache = BoundedLruCache<CachedContactMeta>(32)
 
+    fun invalidateCache() {
+        contactMetaCache.clear()
+    }
+
     fun hasContactsPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(
             context,

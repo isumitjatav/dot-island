@@ -29,6 +29,8 @@ import com.nothing.island.ai.notifications.NotificationPreviewMode
 import com.nothing.island.ai.system.SystemEventsPreferences
 import com.nothing.island.ai.ui.components.ChibiVariant
 import com.nothing.island.ai.ui.components.resolveChibiVariant
+import com.nothing.island.ai.ui.theme.AppThemeMode
+import com.nothing.island.ai.ui.theme.PillThemeMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -78,6 +81,9 @@ data class IslandPreferences(
     val cutoutType: CutoutType = CutoutType.PUNCH_HOLE,
     val hasManualCalibration: Boolean = false,
     val waterdropPromptDismissed: Boolean = false,
+    val appTheme: AppThemeMode = AppThemeMode.NOTHING_DARK,
+    val pillTheme: PillThemeMode = PillThemeMode.PITCH_BLACK,
+    val syncPillAccentWithAppTheme: Boolean = false,
 )
 
 /** Context extension for single-instance Preferences DataStore */
@@ -180,6 +186,7 @@ class IslandPreferencesRepository internal constructor(
         val CALL_DOUBLE_ACTIONS = booleanPreferencesKey("call_double_actions")
         val CALL_OTHER_APPS = booleanPreferencesKey("call_other_apps")
         val CALL_AUTO_EXPAND = booleanPreferencesKey("call_auto_expand")
+        val CALL_RECORDING_OPT_IN = booleanPreferencesKey("call_recording_opt_in")
         val CAMERA_CUTOUT_ENABLED = booleanPreferencesKey("camera_cutout_enabled")
         val AUTO_HIDE_IN_GAMES = booleanPreferencesKey("auto_hide_in_games")
         val ALLOW_CALLS_IN_GAMES = booleanPreferencesKey("allow_calls_in_games")
@@ -192,6 +199,9 @@ class IslandPreferencesRepository internal constructor(
         val CUTOUT_TYPE = stringPreferencesKey("cutout_type")
         val HAS_MANUAL_CALIBRATION = booleanPreferencesKey("has_manual_calibration")
         val WATERDROP_PROMPT_DISMISSED = booleanPreferencesKey("waterdrop_prompt_dismissed")
+        val APP_THEME = stringPreferencesKey("app_theme")
+        val PILL_THEME = stringPreferencesKey("pill_theme")
+        val SYNC_PILL_ACCENT_WITH_APP_THEME = booleanPreferencesKey("sync_pill_accent_with_app_theme")
     }
 
     object NotificationPreferencesKeys {
@@ -209,6 +219,7 @@ class IslandPreferencesRepository internal constructor(
         val NOTIFICATION_AUTO_EXPAND = booleanPreferencesKey("notif_auto_expand")
         val NOTIFICATION_SWIPE_DISMISS = booleanPreferencesKey("notif_swipe_dismiss_enabled")
         val NOTIFICATION_HIDE_SYSTEM = booleanPreferencesKey("notif_hide_system")
+        val NOTIFICATION_AUTO_SILENCE_SYSTEM_POPUPS = booleanPreferencesKey("notif_auto_silence_system_popups")
     }
 
     object MusicPreferencesKeys {
@@ -539,7 +550,44 @@ class IslandPreferencesRepository internal constructor(
             cutoutType = parsedCutoutType,
             hasManualCalibration = preferences[PreferencesKeys.HAS_MANUAL_CALIBRATION] ?: HARDWARE_DEFAULTS.hasManualCalibration,
             waterdropPromptDismissed = preferences[PreferencesKeys.WATERDROP_PROMPT_DISMISSED] ?: HARDWARE_DEFAULTS.waterdropPromptDismissed,
+            appTheme = AppThemeMode.fromId(preferences[PreferencesKeys.APP_THEME]),
+            pillTheme = PillThemeMode.fromId(preferences[PreferencesKeys.PILL_THEME]),
+            syncPillAccentWithAppTheme = preferences[PreferencesKeys.SYNC_PILL_ACCENT_WITH_APP_THEME]
+                ?: HARDWARE_DEFAULTS.syncPillAccentWithAppTheme,
         )
+    }
+
+    suspend fun updateAppTheme(mode: AppThemeMode) {
+        _livePreferences.value = _livePreferences.value.copy(appTheme = mode)
+        try {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.APP_THEME] = mode.name
+            }
+        } catch (e: IOException) {
+            Log.e(TAG, "Failed to persist appTheme to DataStore", e)
+        }
+    }
+
+    suspend fun updatePillThemeMode(mode: PillThemeMode) {
+        _livePreferences.value = _livePreferences.value.copy(pillTheme = mode)
+        try {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.PILL_THEME] = mode.name
+            }
+        } catch (e: IOException) {
+            Log.e(TAG, "Failed to persist pillTheme to DataStore", e)
+        }
+    }
+
+    suspend fun updateSyncPillAccentWithAppTheme(enabled: Boolean) {
+        _livePreferences.value = _livePreferences.value.copy(syncPillAccentWithAppTheme = enabled)
+        try {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.SYNC_PILL_ACCENT_WITH_APP_THEME] = enabled
+            }
+        } catch (e: IOException) {
+            Log.e(TAG, "Failed to persist syncPillAccentWithAppTheme to DataStore", e)
+        }
     }
 
     suspend fun updateAutoHideInGames(enabled: Boolean) {
@@ -622,6 +670,7 @@ class IslandPreferencesRepository internal constructor(
                 doubleIncomingCallActions = p[PreferencesKeys.CALL_DOUBLE_ACTIONS] ?: true,
                 otherAppsCalls = p[PreferencesKeys.CALL_OTHER_APPS] ?: true,
                 autoExpandCall = p[PreferencesKeys.CALL_AUTO_EXPAND] ?: false,
+                callRecordingOptIn = p[PreferencesKeys.CALL_RECORDING_OPT_IN] ?: false,
             )
         }
 
@@ -632,6 +681,7 @@ class IslandPreferencesRepository internal constructor(
             p[PreferencesKeys.CALL_DOUBLE_ACTIONS] = prefs.doubleIncomingCallActions
             p[PreferencesKeys.CALL_OTHER_APPS] = prefs.otherAppsCalls
             p[PreferencesKeys.CALL_AUTO_EXPAND] = prefs.autoExpandCall
+            p[PreferencesKeys.CALL_RECORDING_OPT_IN] = prefs.callRecordingOptIn
         }
     }
 
@@ -1027,7 +1077,8 @@ class IslandPreferencesRepository internal constructor(
             excludedPackages = preferences[NotificationPreferencesKeys.NOTIFICATION_EXCLUDED_PACKAGES] ?: emptySet(),
             syncDismissWithAndroid = preferences[NotificationPreferencesKeys.NOTIFICATION_SYNC_DISMISS_ANDROID] ?: false,
             swipeToDismissEnabled = preferences[NotificationPreferencesKeys.NOTIFICATION_SWIPE_DISMISS] ?: true,
-            hideSystemNotification = preferences[NotificationPreferencesKeys.NOTIFICATION_HIDE_SYSTEM] ?: false
+            hideSystemNotification = preferences[NotificationPreferencesKeys.NOTIFICATION_HIDE_SYSTEM] ?: false,
+            autoSilenceSystemPopups = preferences[NotificationPreferencesKeys.NOTIFICATION_AUTO_SILENCE_SYSTEM_POPUPS] ?: false
         )
     }
 
@@ -1044,6 +1095,36 @@ class IslandPreferencesRepository internal constructor(
     suspend fun updateHideSystemNotification(enabled: Boolean) {
         _liveNotificationPreferences.value = _liveNotificationPreferences.value.copy(hideSystemNotification = enabled)
         dataStore.edit { it[NotificationPreferencesKeys.NOTIFICATION_HIDE_SYSTEM] = enabled }
+    }
+
+    suspend fun updateAutoSilenceSystemPopups(enabled: Boolean) {
+        _liveNotificationPreferences.value = _liveNotificationPreferences.value.copy(autoSilenceSystemPopups = enabled)
+        dataStore.edit { it[NotificationPreferencesKeys.NOTIFICATION_AUTO_SILENCE_SYSTEM_POPUPS] = enabled }
+    }
+
+    /**
+     * Resolves the user's persisted "Auto-Silence System Pop-ups" preference,
+     * seamlessly migrating existing users who had already muted system heads-up
+     * banners before this preference key existed.
+     */
+    suspend fun resolveDesiredAutoSilenceSystemPopups(
+        hasSecurePermission: Boolean,
+        isSystemCurrentlyMuted: Boolean
+    ): Boolean {
+        val prefs = dataStore.data
+            .catch { exception ->
+                if (exception is IOException) emit(emptyPreferences()) else throw exception
+            }
+            .first()
+        val stored = prefs[NotificationPreferencesKeys.NOTIFICATION_AUTO_SILENCE_SYSTEM_POPUPS]
+        if (stored != null) {
+            return stored
+        }
+        if (hasSecurePermission && isSystemCurrentlyMuted) {
+            updateAutoSilenceSystemPopups(true)
+            return true
+        }
+        return false
     }
 
     suspend fun updateNotificationEnabled(enabled: Boolean) {

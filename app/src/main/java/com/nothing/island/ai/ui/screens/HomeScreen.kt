@@ -76,15 +76,10 @@ import com.nothing.island.ai.ui.components.tactileClickable
 import com.nothing.island.ai.ui.components.SectionHeader
 import com.nothing.island.ai.ui.components.WaterdropDetectedBanner
 import com.nothing.island.ai.ui.components.WaterdropNotchBezelOverlay
-import com.nothing.island.ai.ui.theme.NothingDivider
-import com.nothing.island.ai.ui.theme.NothingElevatedSurface
-import com.nothing.island.ai.ui.theme.NothingMutedText
-import com.nothing.island.ai.ui.theme.NothingPrimaryAccent
-import com.nothing.island.ai.ui.theme.NothingPrimaryBackground
-import com.nothing.island.ai.ui.theme.NothingPrimaryText
-import com.nothing.island.ai.ui.theme.NothingSecondaryText
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 import com.nothing.island.ai.ui.theme.NothingSuccess
 import com.nothing.island.ai.ui.theme.NothingTokens
+import com.nothing.island.ai.ui.theme.PillThemeResolver
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -108,6 +103,7 @@ fun HomeScreen(
     val coroutineScope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val appTheme = LocalAppTheme.current
 
     var showNotifDisclosure by remember { mutableStateOf(false) }
     var isFinePositionExpanded by remember { mutableStateOf(false) }
@@ -126,7 +122,7 @@ fun HomeScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(NothingPrimaryBackground)
+            .background(appTheme.background)
             .verticalScroll(scrollState)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -145,12 +141,12 @@ fun HomeScreen(
                         modifier = Modifier
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(NothingPrimaryAccent)
+                            .background(appTheme.accent)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "DOT ISLAND",
-                        color = NothingPrimaryText,
+                        color = appTheme.textPrimary,
                         fontSize = 18.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -159,7 +155,7 @@ fun HomeScreen(
                 }
                 Text(
                     text = "SMART CAMERA ISLAND",
-                    color = NothingMutedText,
+                    color = appTheme.textMuted,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     letterSpacing = 1.sp
@@ -171,8 +167,8 @@ fun HomeScreen(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(NothingElevatedSurface)
-                    .border(1.dp, NothingDivider, CircleShape)
+                    .background(appTheme.elevatedSurface)
+                    .border(1.dp, appTheme.divider, CircleShape)
                     .tactileClickable(pressedScale = 0.88f, hapticFeedback = true) {
                         if (onOpenSettings != null) {
                             onOpenSettings()
@@ -186,7 +182,7 @@ fun HomeScreen(
                     pattern = DotMatrixPatterns.Gear,
                     dotSize = 3.dp,
                     spacing = 2.dp,
-                    activeColor = NothingPrimaryText
+                    activeColor = appTheme.textPrimary
                 )
             }
         }
@@ -208,12 +204,12 @@ fun HomeScreen(
                             modifier = Modifier
                                 .size(9.dp)
                                 .clip(CircleShape)
-                                .background(if (isServiceRunning && hasOverlayPermission) NothingSuccess else NothingMutedText)
+                                .background(if (isServiceRunning && hasOverlayPermission) NothingSuccess else appTheme.textMuted)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (isServiceRunning && hasOverlayPermission) "Dot Island Active" else "Dot Island Off",
-                            color = NothingPrimaryText,
+                            color = appTheme.textPrimary,
                             fontSize = 16.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
@@ -228,7 +224,7 @@ fun HomeScreen(
                         } else {
                             "Turn on to show floating pill"
                         },
-                        color = if (!hasOverlayPermission) NothingPrimaryAccent else NothingSecondaryText,
+                        color = if (!hasOverlayPermission) appTheme.accent else appTheme.textSecondary,
                         fontSize = 12.sp
                     )
                 }
@@ -239,13 +235,13 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
-                            .background(NothingPrimaryAccent)
+                            .background(appTheme.accent)
                             .tactileClickable(pressedScale = 0.92f, hapticFeedback = true) { onRequestPermission() }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Text(
                             text = "GRANT",
-                            color = Color.White,
+                            color = appTheme.onAccent,
                             fontSize = 11.5.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
@@ -269,7 +265,7 @@ fun HomeScreen(
         SectionHeader(
             title = "CAMERA CUTOUT ALIGNMENT",
             badgeText = "TOUCH & DRAG",
-            badgeColor = NothingPrimaryAccent
+            badgeColor = appTheme.accent
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -319,6 +315,12 @@ fun HomeScreen(
         )
 
         val isWaterdropCutout = prefs.cutoutType == CutoutType.WATERDROP
+        val previewPillStyle = PillThemeResolver.resolve(
+            pillTheme = prefs.pillTheme,
+            appTheme = appTheme,
+            syncPillAccentWithAppTheme = prefs.syncPillAccentWithAppTheme,
+            customAccentHex = prefs.accentColorHex,
+        )
         val stageShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
         Box(
             modifier = Modifier
@@ -326,7 +328,7 @@ fun HomeScreen(
                 .height(180.dp)
                 .clip(stageShape)
                 .background(Color(0xFF0D0D0D))
-                .border(1.dp, NothingDivider, stageShape)
+                .border(1.dp, appTheme.divider, stageShape)
                 .padding(horizontal = 12.dp, vertical = if (isWaterdropCutout) 0.dp else 12.dp),
             contentAlignment = Alignment.TopCenter
         ) {
@@ -348,9 +350,14 @@ fun HomeScreen(
                         )
                     }
                     .size(width = pillWidthDp, height = pillHeightDp)
-                    .clip(pillShape)
-                    .background(Color(0xFF000000))
-                    .border(1.dp, Color(0x40FFFFFF), pillShape)
+                    .then(
+                        com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+                            modifier = Modifier,
+                            style = previewPillStyle,
+                            shape = pillShape,
+                            showActiveGlyphDot = true,
+                        )
+                    )
                     .pointerInput(Unit) {
                         detectDragGestures(
                             onDragEnd = {
@@ -386,12 +393,12 @@ fun HomeScreen(
                         modifier = Modifier
                             .size(5.dp)
                             .clip(CircleShape)
-                            .background(NothingPrimaryAccent)
+                            .background(previewPillStyle.accentColor)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (isWaterdropCutout) "DRAG" else "DRAG TO ALIGN",
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = previewPillStyle.textPrimary.copy(alpha = 0.88f),
                         fontSize = 9.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -434,7 +441,7 @@ fun HomeScreen(
             ) {
                 Text(
                     text = "X: ${if (liveOffsetX >= 0) "+${liveOffsetX.toInt()}" else "${liveOffsetX.toInt()}"} DP  •  Y: ${liveOffsetY.toInt()} DP",
-                    color = NothingPrimaryAccent,
+                    color = appTheme.accent,
                     fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -447,7 +454,7 @@ fun HomeScreen(
                     } else {
                         "Drag the pill with your finger to center on your punch-hole"
                     },
-                    color = NothingMutedText,
+                    color = Color(0xFF9A9AA4),
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace
                 )
@@ -467,7 +474,7 @@ fun HomeScreen(
                 ) {
                     Text(
                         text = "Pill Width",
-                        color = NothingPrimaryText,
+                        color = appTheme.textPrimary,
                         fontSize = 13.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
@@ -479,7 +486,7 @@ fun HomeScreen(
                     }
                     Text(
                         text = sizeLabel,
-                        color = NothingPrimaryAccent,
+                        color = appTheme.accent,
                         fontSize = 11.5.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
@@ -502,17 +509,17 @@ fun HomeScreen(
                             else -> prefs.compactWidthDp in 114f..140f
                         }
                         val chipBg by animateColorAsState(
-                            targetValue = if (isSelected) NothingElevatedSurface else Color.Transparent,
+                            targetValue = if (isSelected) appTheme.elevatedSurface else Color.Transparent,
                             animationSpec = tween(180),
                             label = "WidthPresetBg",
                         )
                         val chipBorder by animateColorAsState(
-                            targetValue = if (isSelected) NothingPrimaryAccent else NothingDivider,
+                            targetValue = if (isSelected) appTheme.accent else appTheme.divider,
                             animationSpec = tween(180),
                             label = "WidthPresetBorder",
                         )
                         val chipTextColor by animateColorAsState(
-                            targetValue = if (isSelected) NothingPrimaryText else NothingSecondaryText,
+                            targetValue = if (isSelected) appTheme.textPrimary else appTheme.textSecondary,
                             animationSpec = tween(180),
                             label = "WidthPresetText",
                         )
@@ -563,7 +570,7 @@ fun HomeScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Fine Position (Pixel Nudge)",
-                            color = NothingPrimaryText,
+                            color = appTheme.textPrimary,
                             fontSize = 13.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
@@ -571,7 +578,7 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "X: ${if (liveOffsetX >= 0) "+${liveOffsetX.toInt()}" else "${liveOffsetX.toInt()}"} DP  •  Y: ${liveOffsetY.toInt()} DP",
-                            color = NothingPrimaryAccent,
+                            color = appTheme.accent,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
@@ -582,13 +589,13 @@ fun HomeScreen(
                         modifier = Modifier
                             .size(30.dp)
                             .clip(CircleShape)
-                            .background(NothingElevatedSurface)
-                            .border(1.dp, NothingDivider, CircleShape),
+                            .background(appTheme.elevatedSurface)
+                            .border(1.dp, appTheme.divider, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "▼",
-                            color = NothingPrimaryText,
+                            color = appTheme.textPrimary,
                             fontSize = 10.sp,
                             modifier = Modifier.rotate(finePosRotation)
                         )
@@ -609,14 +616,14 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(NothingElevatedSurface)
+                                .background(appTheme.elevatedSurface)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "Horizontal (X)",
-                                color = NothingSecondaryText,
+                                color = appTheme.textSecondary,
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace
                             )
@@ -635,7 +642,7 @@ fun HomeScreen(
                                 }
                                 Text(
                                     text = "${if (liveOffsetX >= 0) "+${liveOffsetX.toInt()}" else "${liveOffsetX.toInt()}"} dp",
-                                    color = NothingPrimaryText,
+                                    color = appTheme.textPrimary,
                                     fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
@@ -659,14 +666,14 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(NothingElevatedSurface)
+                                .background(appTheme.elevatedSurface)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "Vertical (Y)",
-                                color = NothingSecondaryText,
+                                color = appTheme.textSecondary,
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace
                             )
@@ -685,7 +692,7 @@ fun HomeScreen(
                                 }
                                 Text(
                                     text = "${liveOffsetY.toInt()} dp",
-                                    color = NothingPrimaryText,
+                                    color = appTheme.textPrimary,
                                     fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
@@ -711,8 +718,8 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(NothingElevatedSurface)
-                        .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
+                        .background(appTheme.elevatedSurface)
+                        .border(1.dp, appTheme.divider, RoundedCornerShape(10.dp))
                         .tactileClickable(pressedScale = 0.98f, hapticFeedback = true) {
                             val nextEnabled = !prefs.isCameraCutoutEnabled
                             coroutineScope.launch {
@@ -726,13 +733,13 @@ fun HomeScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Expanded Card U-Notch",
-                            color = NothingPrimaryText,
+                            color = appTheme.textPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             text = "Contour expanded cards around camera cutout",
-                            color = NothingSecondaryText,
+                            color = appTheme.textSecondary,
                             fontSize = 11.sp
                         )
                     }
@@ -763,8 +770,8 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(NothingElevatedSurface)
-                            .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
+                            .background(appTheme.elevatedSurface)
+                            .border(1.dp, appTheme.divider, RoundedCornerShape(10.dp))
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -805,8 +812,8 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(NothingPrimaryBackground)
-                                .border(1.dp, NothingDivider, RoundedCornerShape(8.dp))
+                                .background(appTheme.background)
+                                .border(1.dp, appTheme.divider, RoundedCornerShape(8.dp))
                                 .tactileClickable(pressedScale = 0.96f, hapticFeedback = true) {
                                     coroutineScope.launch {
                                         preferencesRepository.resetExpandedCalibration()
@@ -817,7 +824,7 @@ fun HomeScreen(
                         ) {
                             Text(
                                 text = "↺ CENTER & RESET U-NOTCH",
-                                color = NothingPrimaryText,
+                                color = appTheme.textPrimary,
                                 fontSize = 10.5.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
@@ -832,8 +839,8 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(NothingElevatedSurface)
-                        .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
+                        .background(appTheme.elevatedSurface)
+                        .border(1.dp, appTheme.divider, RoundedCornerShape(10.dp))
                         .tactileClickable(pressedScale = 0.96f, hapticFeedback = true) {
                             val targetPreset = CutoutDetector.presetFor(prefs.cutoutType)
                             liveOffsetX = 0f
@@ -851,7 +858,7 @@ fun HomeScreen(
                     ) {
                         Text(
                             text = "↺ RESET TO CAMERA CUTOUT",
-                            color = NothingPrimaryText,
+                            color = appTheme.textPrimary,
                             fontSize = 11.5.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
@@ -879,12 +886,12 @@ fun HomeScreen(
                 ModuleStatusRow(
                     "Notifications & Messages",
                     if (hasNotificationPermission) "Connected" else "Tap to enable",
-                    if (hasNotificationPermission) NothingSuccess else NothingPrimaryAccent
+                    if (hasNotificationPermission) NothingSuccess else appTheme.accent
                 )
                 ModuleStatusRow(
                     "Music & Media",
                     if (hasNotificationPermission) "Connected" else "Tap to enable",
-                    if (hasNotificationPermission) NothingSuccess else NothingPrimaryAccent
+                    if (hasNotificationPermission) NothingSuccess else appTheme.accent
                 )
                 ModuleStatusRow(
                     "Battery & Charging",
@@ -899,10 +906,10 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(text = "Pixel Companion", color = NothingSecondaryText, fontSize = 12.sp, fontFamily = FontFamily.SansSerif)
+                    Text(text = "Pixel Companion", color = appTheme.textSecondary, fontSize = 12.sp, fontFamily = FontFamily.SansSerif)
                     Text(
                         text = if (prefs.mascotEnabled) "${mascotSprite.displayName} • Active" else "Off • Customize",
-                        color = if (prefs.mascotEnabled) NothingSuccess else NothingMutedText,
+                        color = if (prefs.mascotEnabled) NothingSuccess else appTheme.textMuted,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
                     )
@@ -916,12 +923,13 @@ fun HomeScreen(
 
 @Composable
 fun ModuleStatusRow(name: String, status: String, color: Color) {
+    val appTheme = LocalAppTheme.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = name, color = NothingSecondaryText, fontSize = 12.sp, fontFamily = FontFamily.SansSerif)
+        Text(text = name, color = appTheme.textSecondary, fontSize = 12.sp, fontFamily = FontFamily.SansSerif)
         Text(text = status, color = color, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
     }
 }
@@ -931,10 +939,11 @@ private fun NudgeButton(
     label: String,
     onClick: () -> Unit
 ) {
+    val appTheme = LocalAppTheme.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val borderColor by animateColorAsState(
-        targetValue = if (isPressed) NothingPrimaryAccent else NothingDivider,
+        targetValue = if (isPressed) appTheme.accent else appTheme.divider,
         animationSpec = tween(110),
         label = "NudgeBorder",
     )
@@ -944,7 +953,7 @@ private fun NudgeButton(
             .size(width = 34.dp, height = 30.dp)
             .pressScale(interactionSource, pressedScale = 0.88f)
             .clip(RoundedCornerShape(6.dp))
-            .background(NothingPrimaryBackground)
+            .background(appTheme.background)
             .border(1.dp, borderColor, RoundedCornerShape(6.dp))
             .clickable(
                 interactionSource = interactionSource,
@@ -955,7 +964,7 @@ private fun NudgeButton(
     ) {
         Text(
             text = label,
-            color = NothingPrimaryText,
+            color = appTheme.textPrimary,
             fontSize = 11.5.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold

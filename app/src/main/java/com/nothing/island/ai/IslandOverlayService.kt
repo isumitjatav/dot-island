@@ -82,13 +82,16 @@ class IslandOverlayService : Service() {
             }
             ACTION_START -> {
                 startAsForeground()
+                controller?.setUserPaused(false)
                 com.nothing.island.ai.notifications.IslandNotificationListenerService.requestRebindIfNecessary(this)
                 if (IslandAccessibilityService.isRunning || OverlayPermissionManager.isAccessibilityServiceEnabled(this)) {
                     Log.i(TAG, "Accessibility service is active as sole overlay owner. IslandOverlayService will not mount a competing window.")
                     isRunning = true
+                    com.nothing.island.ai.notifications.SystemHeadsUpController.syncPersistedMutePreferenceAsync(this)
                 } else if (OverlayPermissionManager.hasOverlayPermission(this)) {
                     controller?.attachApplicationOverlay(this)
                     isRunning = true
+                    com.nothing.island.ai.notifications.SystemHeadsUpController.syncPersistedMutePreferenceAsync(this)
                 } else {
                     Log.w(TAG, "SYSTEM_ALERT_WINDOW permission missing. Cannot mount overlay view.")
                 }
@@ -197,12 +200,16 @@ class IslandOverlayService : Service() {
             screenReceiver = null
         }
 
-        controller?.detach()
+        controller?.detachApplicationOverlay()
         controller = null
 
-        // Automatically restore system heads-up notifications when service stops
+        // Restore system heads-up notifications only when no Dot Island overlay host remains active
         try {
-            com.nothing.island.ai.notifications.SystemHeadsUpController(this).restoreSystemHeadsUp()
+            com.nothing.island.ai.notifications.SystemHeadsUpController(this)
+                .restoreSystemHeadsUpIfNoHostActive(
+                    isAccessibilityActive = IslandAccessibilityService.isRunning,
+                    isOverlayServiceActive = false
+                )
         } catch (e: Exception) {
             Log.w(TAG, "Failed to restore system heads-up on service destroy", e)
         }

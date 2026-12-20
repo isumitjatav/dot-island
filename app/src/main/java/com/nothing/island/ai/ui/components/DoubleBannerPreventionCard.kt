@@ -39,13 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nothing.island.ai.notifications.SystemHeadsUpController
 import com.nothing.island.ai.ui.screens.InstalledAppItem
-import com.nothing.island.ai.ui.theme.NothingDivider
-import com.nothing.island.ai.ui.theme.NothingElevatedSurface
-import com.nothing.island.ai.ui.theme.NothingMutedText
-import com.nothing.island.ai.ui.theme.NothingPrimaryAccent
-import com.nothing.island.ai.ui.theme.NothingPrimaryBackground
-import com.nothing.island.ai.ui.theme.NothingPrimaryText
-import com.nothing.island.ai.ui.theme.NothingSecondaryText
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 import kotlinx.coroutines.launch
 
 /**
@@ -168,6 +162,7 @@ fun DoubleBannerPreventionCard(
     val hasSecurePerm = remember { headsUpController.hasSecureSettingsPermission() }
     var isMutedLive by remember { mutableStateOf(hasSecurePerm && headsUpController.isSystemHeadsUpMuted()) }
     val coroutineScope = rememberCoroutineScope()
+    val appTheme = LocalAppTheme.current
 
     IslandCard(modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -178,7 +173,7 @@ fun DoubleBannerPreventionCard(
             ) {
                 Text(
                     text = "Prevent Double Banners",
-                    color = NothingPrimaryText,
+                    color = appTheme.textPrimary,
                     fontSize = 14.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold
@@ -186,13 +181,13 @@ fun DoubleBannerPreventionCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(NothingElevatedSurface)
-                        .border(1.dp, NothingDivider, RoundedCornerShape(6.dp))
+                        .background(appTheme.elevatedSurface)
+                        .border(1.dp, appTheme.divider, RoundedCornerShape(6.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = "${detectedApps.size} APPS DETECTED",
-                        color = NothingMutedText,
+                        color = appTheme.textMuted,
                         fontSize = 9.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
@@ -203,7 +198,7 @@ fun DoubleBannerPreventionCard(
             // 1-line plain-English hint
             Text(
                 text = "Turn off 'Pop on screen' so only Dot Island shows alerts.",
-                color = NothingSecondaryText,
+                color = appTheme.textSecondary,
                 fontSize = 12.sp,
                 lineHeight = 16.sp
             )
@@ -218,8 +213,8 @@ fun DoubleBannerPreventionCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(NothingPrimaryBackground)
-                                .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
+                                .background(appTheme.background)
+                                .border(1.dp, appTheme.divider, RoundedCornerShape(10.dp))
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -237,13 +232,13 @@ fun DoubleBannerPreventionCard(
                                 Column {
                                     Text(
                                         text = appItem.appLabel,
-                                        color = NothingPrimaryText,
+                                        color = appTheme.textPrimary,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium
                                     )
                                     Text(
                                         text = appItem.categoryName,
-                                        color = NothingMutedText,
+                                        color = appTheme.textMuted,
                                         fontSize = 10.5.sp,
                                         fontFamily = FontFamily.Monospace
                                     )
@@ -253,8 +248,8 @@ fun DoubleBannerPreventionCard(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(NothingElevatedSurface)
-                                    .border(1.dp, NothingDivider, RoundedCornerShape(8.dp))
+                                    .background(appTheme.elevatedSurface)
+                                    .border(1.dp, appTheme.divider, RoundedCornerShape(8.dp))
                                     .clickable {
                                         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
                                             putExtra(Settings.EXTRA_APP_PACKAGE, appItem.packageName)
@@ -277,7 +272,7 @@ fun DoubleBannerPreventionCard(
                             ) {
                                 Text(
                                     text = "APP SETTINGS",
-                                    color = NothingPrimaryText,
+                                    color = appTheme.textPrimary,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold
@@ -289,7 +284,7 @@ fun DoubleBannerPreventionCard(
             } else {
                 Text(
                     text = "No compatible messaging apps detected.",
-                    color = NothingMutedText,
+                    color = appTheme.textMuted,
                     fontSize = 11.sp
                 )
             }

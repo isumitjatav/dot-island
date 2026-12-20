@@ -61,6 +61,8 @@ import com.nothing.island.ai.CutoutType
 import com.nothing.island.ai.OverlayPermissionManager
 import com.nothing.island.ai.data.IslandPreferencesRepository
 import com.nothing.island.ai.notifications.IslandNotificationListenerService
+import com.nothing.island.ai.telephony.CallRecordingManager
+import com.nothing.island.ai.ui.components.CallRecordingsSheet
 import com.nothing.island.ai.ui.components.CutoutTypeSegmentedSelector
 import com.nothing.island.ai.ui.components.DefaultDialerRoleRow
 import com.nothing.island.ai.ui.components.IslandCard
@@ -70,13 +72,7 @@ import com.nothing.island.ai.ui.components.ProminentDisclosureDialog
 import com.nothing.island.ai.ui.components.ProminentDisclosureType
 import com.nothing.island.ai.ui.components.SectionHeader
 import com.nothing.island.ai.ui.components.WaterdropDetectedBanner
-import com.nothing.island.ai.ui.theme.NothingDivider
-import com.nothing.island.ai.ui.theme.NothingElevatedSurface
-import com.nothing.island.ai.ui.theme.NothingMutedText
-import com.nothing.island.ai.ui.theme.NothingPrimaryAccent
-import com.nothing.island.ai.ui.theme.NothingPrimaryBackground
-import com.nothing.island.ai.ui.theme.NothingPrimaryText
-import com.nothing.island.ai.ui.theme.NothingSecondaryText
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 import com.nothing.island.ai.ui.theme.NothingSuccess
 import kotlinx.coroutines.launch
 
@@ -108,8 +104,13 @@ fun SettingsScreen(
     val preferencesRepository = remember { IslandPreferencesRepository.getInstance(context) }
     val prefs by preferencesRepository.livePreferences.collectAsState()
     val batteryPrefs by preferencesRepository.liveBatteryPreferences.collectAsState()
+    val callPrefs by preferencesRepository.liveCallPreferences.collectAsState()
+    val recordingsList by CallRecordingManager.recordings.collectAsState()
     val coroutineScope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    val appTheme = LocalAppTheme.current
+
+    var showRecordingsSheet by remember { mutableStateOf(false) }
 
     var activeDisclosure by remember { mutableStateOf<ProminentDisclosureType?>(null) }
 
@@ -162,6 +163,16 @@ fun SettingsScreen(
         }
     }
 
+    val recordAudioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            coroutineScope.launch {
+                preferencesRepository.updateCallPreferences(callPrefs.copy(callRecordingOptIn = true))
+            }
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -180,7 +191,7 @@ fun SettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(NothingPrimaryBackground)
+            .background(appTheme.background)
             .statusBarsPadding()
             .verticalScroll(scrollState)
             .padding(horizontal = 18.dp, vertical = 12.dp),
@@ -200,12 +211,12 @@ fun SettingsScreen(
                         modifier = Modifier
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(NothingPrimaryAccent)
+                            .background(appTheme.accent)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "SETTINGS",
-                        color = NothingPrimaryText,
+                        color = appTheme.textPrimary,
                         fontSize = 18.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -214,7 +225,7 @@ fun SettingsScreen(
                 }
                 Text(
                     text = "PREFERENCES & PERMISSIONS",
-                    color = NothingMutedText,
+                    color = appTheme.textMuted,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     letterSpacing = 1.sp
@@ -224,8 +235,8 @@ fun SettingsScreen(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(NothingElevatedSurface)
-                    .border(1.dp, NothingDivider, RoundedCornerShape(10.dp))
+                    .background(appTheme.elevatedSurface)
+                    .border(1.dp, appTheme.divider, RoundedCornerShape(10.dp))
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onNavigateBack()
@@ -235,7 +246,7 @@ fun SettingsScreen(
             ) {
                 Text(
                     text = "DONE",
-                    color = NothingPrimaryText,
+                    color = appTheme.textPrimary,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold
@@ -249,7 +260,7 @@ fun SettingsScreen(
         SectionHeader(
             title = "APP PERMISSIONS",
             badgeText = "REQUIRED",
-            badgeColor = NothingPrimaryAccent
+            badgeColor = appTheme.accent
         )
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -304,14 +315,70 @@ fun SettingsScreen(
         SectionHeader(
             title = "PHONE CALLS",
             badgeText = "DIALER",
-            badgeColor = NothingPrimaryAccent
+            badgeColor = appTheme.accent
         )
         Spacer(modifier = Modifier.height(6.dp))
 
         IslandCard {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 DefaultDialerRoleRow()
+                SettingToggleRow(
+                    title = "Silent Call Recording (Opt-In)",
+                    subtitle = "Show Record button on Call Card. Records audio locally with no announcement beep.",
+                    checked = callPrefs.callRecordingOptIn,
+                    onCheckedChange = { enabled ->
+                        if (enabled && !CallRecordingManager.hasRecordPermission(context)) {
+                            recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            coroutineScope.launch {
+                                preferencesRepository.updateCallPreferences(
+                                    callPrefs.copy(callRecordingOptIn = enabled)
+                                )
+                            }
+                        }
+                    }
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(appTheme.elevatedSurface)
+                        .border(1.dp, appTheme.divider, RoundedCornerShape(10.dp))
+                        .clickable {
+                            CallRecordingManager.refreshRecordings(context)
+                            showRecordingsSheet = true
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Saved Call Recordings",
+                            color = appTheme.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Play, share, or delete clips (${recordingsList.size})",
+                            color = appTheme.textSecondary,
+                            fontSize = 10.5.sp
+                        )
+                    }
+                    Text(
+                        text = "OPEN",
+                        color = appTheme.accent,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
+        }
+
+        if (showRecordingsSheet) {
+            CallRecordingsSheet(onDismiss = { showRecordingsSheet = false })
         }
 
         Spacer(modifier = Modifier.height(18.dp))
@@ -334,7 +401,7 @@ fun SettingsScreen(
         SectionHeader(
             title = "DISPLAY & TOUCH",
             badgeText = "EXPERIENCE",
-            badgeColor = NothingPrimaryAccent
+            badgeColor = appTheme.accent
         )
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -342,7 +409,7 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     text = "Display Cutout Geometry",
-                    color = NothingPrimaryText,
+                    color = appTheme.textPrimary,
                     fontSize = 13.5.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold
@@ -398,8 +465,8 @@ fun SettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(NothingElevatedSurface)
-                            .border(1.dp, NothingDivider, RoundedCornerShape(12.dp))
+                            .background(appTheme.elevatedSurface)
+                            .border(1.dp, appTheme.divider, RoundedCornerShape(12.dp))
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -440,8 +507,8 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(NothingPrimaryBackground)
-                                .border(1.dp, NothingDivider, RoundedCornerShape(8.dp))
+                                .background(appTheme.background)
+                                .border(1.dp, appTheme.divider, RoundedCornerShape(8.dp))
                                 .tactileClickable(pressedScale = 0.96f, hapticFeedback = true) {
                                     coroutineScope.launch {
                                         preferencesRepository.resetExpandedCalibration()
@@ -452,7 +519,7 @@ fun SettingsScreen(
                         ) {
                             Text(
                                 text = "↺ CENTER & RESET U-NOTCH",
-                                color = NothingPrimaryText,
+                                color = appTheme.textPrimary,
                                 fontSize = 10.5.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
@@ -483,8 +550,8 @@ fun SettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(NothingElevatedSurface)
-                            .border(1.dp, NothingDivider, RoundedCornerShape(12.dp))
+                            .background(appTheme.elevatedSurface)
+                            .border(1.dp, appTheme.divider, RoundedCornerShape(12.dp))
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -547,7 +614,7 @@ fun SettingsScreen(
         SectionHeader(
             title = "BATTERY & CHARGING ALERTS",
             badgeText = "SMART",
-            badgeColor = NothingPrimaryAccent
+            badgeColor = appTheme.accent
         )
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -597,7 +664,7 @@ fun SettingsScreen(
         SectionHeader(
             title = "ONBOARDING & SETUP",
             badgeText = "GUIDE",
-            badgeColor = NothingPrimaryAccent
+            badgeColor = appTheme.accent
         )
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -612,7 +679,7 @@ fun SettingsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Replay Welcome Guide",
-                        color = NothingPrimaryText,
+                        color = appTheme.textPrimary,
                         fontSize = 14.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
@@ -620,7 +687,7 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Step through the 15-second setup guide and permission checker again.",
-                        color = NothingSecondaryText,
+                        color = appTheme.textSecondary,
                         fontSize = 12.sp,
                         lineHeight = 16.sp
                     )
@@ -631,8 +698,8 @@ fun SettingsScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(NothingElevatedSurface)
-                        .border(1.dp, NothingDivider, RoundedCornerShape(8.dp))
+                        .background(appTheme.elevatedSurface)
+                        .border(1.dp, appTheme.divider, RoundedCornerShape(8.dp))
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onReopenOnboarding()
@@ -642,7 +709,7 @@ fun SettingsScreen(
                 ) {
                     Text(
                         text = "REPLAY",
-                        color = NothingPrimaryText,
+                        color = appTheme.textPrimary,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
@@ -666,7 +733,7 @@ fun SettingsScreen(
                 ) {
                     Text(
                         text = "Dot Island v1.3.3",
-                        color = NothingPrimaryText,
+                        color = appTheme.textPrimary,
                         fontSize = 14.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
@@ -674,8 +741,8 @@ fun SettingsScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(NothingElevatedSurface)
-                            .border(1.dp, NothingDivider, RoundedCornerShape(6.dp))
+                            .background(appTheme.elevatedSurface)
+                            .border(1.dp, appTheme.divider, RoundedCornerShape(6.dp))
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
@@ -690,7 +757,7 @@ fun SettingsScreen(
 
                 Text(
                     text = "Smart dynamic camera punch-hole island for Android. Designed with Apple-grade spring physics, Nothing industrial dot aesthetics, and zero internet permissions.",
-                    color = NothingSecondaryText,
+                    color = appTheme.textSecondary,
                     fontSize = 12.sp,
                     lineHeight = 16.sp
                 )
@@ -704,7 +771,7 @@ fun SettingsScreen(
                 ) {
                     Text(
                         text = "100% On-Device • Zero Analytics",
-                        color = NothingMutedText,
+                        color = appTheme.textMuted,
                         fontSize = 10.5.sp,
                         fontFamily = FontFamily.Monospace
                     )
@@ -724,6 +791,7 @@ private fun SettingToggleRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val appTheme = LocalAppTheme.current
 
     Row(
         modifier = Modifier
@@ -738,7 +806,7 @@ private fun SettingToggleRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = NothingPrimaryText,
+                color = appTheme.textPrimary,
                 fontSize = 13.5.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold
@@ -746,7 +814,7 @@ private fun SettingToggleRow(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                color = NothingSecondaryText,
+                color = appTheme.textSecondary,
                 fontSize = 11.5.sp,
                 lineHeight = 15.sp
             )
@@ -772,6 +840,7 @@ private fun PermissionRow(
     onGrant: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val appTheme = LocalAppTheme.current
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -782,7 +851,7 @@ private fun PermissionRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = title,
-                    color = NothingPrimaryText,
+                    color = appTheme.textPrimary,
                     fontSize = 13.5.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold
@@ -800,7 +869,7 @@ private fun PermissionRow(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                color = NothingSecondaryText,
+                color = appTheme.textSecondary,
                 fontSize = 11.5.sp,
                 lineHeight = 15.sp
             )
@@ -811,10 +880,10 @@ private fun PermissionRow(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
-                .background(if (isGranted) NothingElevatedSurface else NothingPrimaryAccent)
+                .background(if (isGranted) appTheme.elevatedSurface else appTheme.accent)
                 .border(
                     1.dp,
-                    if (isGranted) NothingSuccess.copy(alpha = 0.5f) else NothingPrimaryAccent,
+                    if (isGranted) NothingSuccess.copy(alpha = 0.5f) else appTheme.accent,
                     RoundedCornerShape(8.dp)
                 )
                 .clickable {
@@ -828,7 +897,7 @@ private fun PermissionRow(
         ) {
             Text(
                 text = if (isGranted) "ALLOWED" else "GRANT",
-                color = if (isGranted) NothingSuccess else Color.White,
+                color = if (isGranted) NothingSuccess else appTheme.onAccent,
                 fontSize = 10.5.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold

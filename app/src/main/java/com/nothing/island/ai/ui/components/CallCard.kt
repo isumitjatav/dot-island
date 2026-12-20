@@ -215,6 +215,7 @@ fun CallCompactView(
     )
 
     val theme = com.nothing.island.ai.ui.theme.LocalIslandTheme.current
+    val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
     val cutoutType = com.nothing.island.ai.ui.components.LocalIslandCutoutType.current
     val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
     val compactShape = com.nothing.island.ai.ui.components.resolvedCompactCapsuleShape(
@@ -224,16 +225,14 @@ fun CallCompactView(
     val greenCallColor = Color(0xFF00C853)
 
     Box(
-        modifier = modifier
-            .width(if (isWaterdrop) 216.dp else 200.dp)
-            .height(if (isWaterdrop) 40.dp else 36.dp)
-            .clip(compactShape)
-            .background(theme.pillBackgroundColor)
-            .border(
-                1.dp,
-                if (theme.isGlassmorphic) Color(0x45FFFFFF) else if (theme.isInverted) Color(0xFFD0D0D0) else theme.borderColor,
-                compactShape
-            )
+        modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+            modifier = modifier
+                .width(if (isWaterdrop) 216.dp else 200.dp)
+                .height(if (isWaterdrop) 40.dp else 36.dp),
+            style = pillStyle,
+            shape = compactShape,
+            showActiveGlyphDot = true,
+        )
             .clickable(onClick = onTap)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
@@ -377,6 +376,12 @@ fun CallExpandedView(
     waitingCallerName: String = "",
     onAnswerWaitingCall: (() -> Unit)? = null,
     onDeclineWaitingCall: (() -> Unit)? = null,
+    showRecordControl: Boolean = false,
+    recordingElapsedSeconds: Long = 0L,
+    recordingErrorMessage: String? = null,
+    hasBluetoothRoute: Boolean = false,
+    audioRoute: Int = android.telecom.CallAudioState.ROUTE_EARPIECE,
+    onSelectAudioRoute: ((Int) -> Unit)? = null,
 ) {
     val isRinging = event is IslandEvent.IncomingCallRinging
     val isEnded = event is IslandEvent.CallEnded
@@ -399,12 +404,13 @@ fun CallExpandedView(
     }
 
     val theme = com.nothing.island.ai.ui.theme.LocalIslandTheme.current
+    val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
     val haptics = LocalHapticFeedback.current
     val greenCallColor = Color(0xFF22C55E)
     val answerGreen = Color(0xFF22C55E)
     val declineRed = Color(0xFFD71921)
-    val controlSurface = Color(0xFF141414)
-    val controlBorder = Color(0x28FFFFFF)
+    val controlSurface = pillStyle.surfaceColor
+    val controlBorder = if (pillStyle.isLightSurface) Color(0x26000000) else Color(0x28FFFFFF)
 
     var localUiState by remember(event.id) {
         mutableStateOf(
@@ -417,6 +423,7 @@ fun CallExpandedView(
     }
     val effectiveControlsExpanded = !isEnded && !isMissed && (controlsExpanded ?: localUiState.controlsExpanded)
     val effectiveNumpadExpanded = !isEnded && !isMissed && effectiveControlsExpanded && (numpadExpanded ?: localUiState.numpadExpanded)
+    var audioRoutePickerOpen by remember(event.id) { mutableStateOf(false) }
 
     val toneGenerator = remember {
         runCatching { ToneGenerator(AudioManager.STREAM_DTMF, 80) }.getOrNull()
@@ -446,15 +453,12 @@ fun CallExpandedView(
     )
 
     Column(
-        modifier = modifier
-            .width(344.dp)
-            .clip(cardShape)
-            .background(theme.pillBackgroundColor)
-            .border(
-                width = 1.dp,
-                color = if (theme.isGlassmorphic) Color(0x45FFFFFF) else if (theme.isInverted) Color(0xFFD0D0D0) else theme.borderColor,
-                shape = cardShape
-            )
+        modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+            modifier = modifier.width(344.dp),
+            style = pillStyle,
+            shape = cardShape,
+            showActiveGlyphDot = !isEnded && !isMissed,
+        )
             .animateContentSize(
                 animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
             )
@@ -623,13 +627,47 @@ fun CallExpandedView(
                             )
                         }
                     }
+
+                    if (isRecording && !isEnded && !isMissed && !isRinging) {
+                        val recPulse = rememberInfiniteTransition(label = "callRecBadge")
+                        val recAlpha by recPulse.animateFloat(
+                            initialValue = 0.35f,
+                            targetValue = 1f,
+                            animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                            label = "recDotAlpha",
+                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0x33D71921))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(declineRed.copy(alpha = recAlpha))
+                            )
+                            Text(
+                                text = "REC ${formatCallDuration(recordingElapsedSeconds)}",
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
                 }
 
                 Spacer(Modifier.height(2.dp))
 
                 Text(
                     text = caller,
-                    color = theme.textColorPrimary,
+                    color = pillStyle.textPrimary,
                     fontSize = 17.sp,
                     lineHeight = 22.sp,
                     fontFamily = theme.displayFont,
@@ -644,7 +682,7 @@ fun CallExpandedView(
                 if (secondaryNumber != null) {
                     Text(
                         text = secondaryNumber,
-                        color = theme.textColorSecondary,
+                        color = pillStyle.textSecondary,
                         fontSize = 11.sp,
                         lineHeight = 14.sp,
                         fontFamily = FontFamily.Monospace,
@@ -964,18 +1002,74 @@ fun CallExpandedView(
                         InCallDotMatrixPill(
                             label = audioRouteLabel,
                             icon = audioIcon,
-                            isActive = isSpeakerOn || audioRouteLabel == "BLUETOOTH",
+                            isActive = isSpeakerOn || audioRouteLabel == "BLUETOOTH" || audioRoutePickerOpen,
                             accentColor = declineRed,
                             surfaceColor = controlSurface,
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onToggleSpeaker?.invoke()
+                                if (hasBluetoothRoute && onSelectAudioRoute != null) {
+                                    audioRoutePickerOpen = !audioRoutePickerOpen
+                                } else {
+                                    onToggleSpeaker?.invoke()
+                                }
                             },
                             modifier = Modifier.weight(1f)
                         )
                     }
 
-                    // Row 2: Add Call / Swap, Hold / Merge, Video
+                    // Inline Earpiece / Speaker / Bluetooth Route Selector when Bluetooth is available
+                    AnimatedVisibility(visible = audioRoutePickerOpen && hasBluetoothRoute && onSelectAudioRoute != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            listOf(
+                                Triple(android.telecom.CallAudioState.ROUTE_WIRED_OR_EARPIECE, "EARPIECE", Icons.Rounded.PhoneInTalk),
+                                Triple(android.telecom.CallAudioState.ROUTE_SPEAKER, "SPEAKER", Icons.AutoMirrored.Rounded.VolumeUp),
+                                Triple(android.telecom.CallAudioState.ROUTE_BLUETOOTH, "BLUETOOTH", Icons.Rounded.BluetoothAudio),
+                            ).forEach { (routeValue, routeText, routeIcon) ->
+                                val selected = when (routeValue) {
+                                    android.telecom.CallAudioState.ROUTE_SPEAKER -> audioRoute == android.telecom.CallAudioState.ROUTE_SPEAKER
+                                    android.telecom.CallAudioState.ROUTE_BLUETOOTH -> audioRoute == android.telecom.CallAudioState.ROUTE_BLUETOOTH
+                                    else -> audioRoute != android.telecom.CallAudioState.ROUTE_SPEAKER && audioRoute != android.telecom.CallAudioState.ROUTE_BLUETOOTH
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (selected) declineRed else Color(0xFF1F1F23))
+                                        .border(1.dp, if (selected) declineRed else controlBorder, RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSelectAudioRoute?.invoke(routeValue)
+                                            audioRoutePickerOpen = false
+                                        }
+                                        .padding(vertical = 7.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = routeIcon,
+                                        contentDescription = routeText,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = routeText,
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Row 2: Add Call / Swap, Hold / Merge, Record (opt-in) / Video
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1008,17 +1102,60 @@ fun CallExpandedView(
                             },
                             modifier = Modifier.weight(1f)
                         )
+                        if (showRecordControl && !canVideoCall) {
+                            InCallDotMatrixPill(
+                                label = if (isRecording) "REC ${formatCallDuration(recordingElapsedSeconds)}" else "RECORD",
+                                icon = Icons.Rounded.FiberManualRecord,
+                                isActive = isRecording,
+                                accentColor = declineRed,
+                                surfaceColor = controlSurface,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onToggleRecord?.invoke()
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            InCallDotMatrixPill(
+                                label = "VIDEO",
+                                icon = Icons.Rounded.Videocam,
+                                isActive = false,
+                                accentColor = declineRed,
+                                surfaceColor = controlSurface,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onRequestVideo?.invoke()
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    // Dedicated Silent Record Pill when Video is also shown alongside opted-in recording
+                    if (showRecordControl && canVideoCall) {
                         InCallDotMatrixPill(
-                            label = "VIDEO",
-                            icon = Icons.Rounded.Videocam,
-                            isActive = false,
+                            label = if (isRecording) "STOP REC • ${formatCallDuration(recordingElapsedSeconds)}" else "RECORD CALL (SILENT)",
+                            icon = Icons.Rounded.FiberManualRecord,
+                            isActive = isRecording,
                             accentColor = declineRed,
                             surfaceColor = controlSurface,
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onRequestVideo?.invoke()
+                                onToggleRecord?.invoke()
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    if (showRecordControl && !recordingErrorMessage.isNullOrBlank()) {
+                        Text(
+                            text = recordingErrorMessage,
+                            color = declineRed,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
                 }

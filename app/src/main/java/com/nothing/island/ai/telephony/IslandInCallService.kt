@@ -135,6 +135,8 @@ class IslandInCallService : InCallService() {
     override fun onDestroy() {
         Log.i(TAG, "IslandInCallService destroyed")
         stopIncomingRingtoneAndVibration()
+        runCatching { CallRecordingManager.stopRecording(applicationContext) }
+        CallController.syncRecordingState(false)
         try {
             val controller = IslandOverlayController.getInstance(applicationContext)
             controller.updateCallProximityProtection(isCallInProgress = false)
@@ -402,6 +404,11 @@ class IslandInCallService : InCallService() {
             ?: call.details?.handle?.schemeSpecificPart
         val disconnectCode = call.details?.disconnectCause?.code
 
+        val remainingCheck = primaryCall
+        if (remainingCheck == null || remainingCheck.state == Call.STATE_DISCONNECTED) {
+            runCatching { CallRecordingManager.stopRecording(applicationContext) }
+            CallController.syncRecordingState(false)
+        }
         runCatching {
             val controller = IslandOverlayController.getInstance(applicationContext)
             IslandNotificationListenerService.clearActiveCallKeyIfMatches(callId)
@@ -423,6 +430,7 @@ class IslandInCallService : InCallService() {
                 if (remainingCall == null) {
                     controller.stopCallTicker()
                     controller.collapseIfExpandedCall()
+                    controller.evaluateGameMode()
                 }
                 Log.i(TAG, "Emitted MissedCall for $callId: caller=$callerName, number=$phoneNumber")
             } else if (remainingCall != null && remainingCall.state != Call.STATE_DISCONNECTED) {
@@ -464,6 +472,7 @@ class IslandInCallService : InCallService() {
                 )
                 controller.eventEngine.emit(event)
                 controller.collapseIfExpandedCall()
+                controller.evaluateGameMode()
                 Log.i(TAG, "Emitted CallEnded for $callId (disconnectCode=$disconnectCode)")
             }
         }
@@ -801,6 +810,53 @@ class IslandInCallService : InCallService() {
     fun setAudioRouteExplicit(route: Int) {
         setAudioRoute(route)
         updateTelecomState()
+    }
+
+    /** Re-resolves saved contact name/photo for live calls (e.g. after updating photo in ContactDetailsSheet). */
+    fun refreshActiveCallCallerInfo() {
+        val call = primaryCall ?: return
+        val callId = System.identityHashCode(call).toString()
+        val details = call.details
+        val rawHandle = callPhoneNumbers[callId] ?: details?.handle?.schemeSpecificPart
+        val resolved = ContactResolver.resolveCaller(
+            context = applicationContext,
+            phoneNumber = rawHandle,
+            fallbackName = details?.callerDisplayName ?: callCallerNames[callId],
+        )
+        callCallerNames[callId] = resolved.displayName
+        resolved.normalizedPhone?.let { callPhoneNumbers[callId] = it }
+        updateTelecomState()
+
+        val isVideo = details?.videoState == VideoProfile.STATE_BIDIRECTIONAL
+        when (call.state) {
+            Call.STATE_RINGING -> {
+                eventEngine?.emit(
+                    IslandEvent.IncomingCallRinging(
+                        id = "call_$callId",
+                        callId = callId,
+                        callerDisplayName = resolved.displayName,
+                        isVideoCall = isVideo,
+                        contactPhoto = resolved.photoBitmap,
+                    )
+                )
+            }
+            Call.STATE_ACTIVE, Call.STATE_DIALING, Call.STATE_CONNECTING -> {
+                val dialingNow = call.state == Call.STATE_DIALING || call.state == Call.STATE_CONNECTING
+                val connectedAt = if (dialingNow) 0L else (details?.connectTimeMillis ?: System.currentTimeMillis())
+                val elapsed = if (dialingNow || connectedAt <= 0L) 0L else ((System.currentTimeMillis() - connectedAt) / 1000L).coerceAtLeast(0L)
+                eventEngine?.emit(
+                    IslandEvent.CallConnected(
+                        id = "call_connected_$callId",
+                        callId = callId,
+                        callerDisplayName = resolved.displayName,
+                        durationSeconds = elapsed,
+                        isDialing = dialingNow,
+                        connectedAtMs = connectedAt,
+                        contactPhoto = resolved.photoBitmap,
+                    )
+                )
+            }
+        }
     }
 
     fun toggleSpeaker(): Boolean {

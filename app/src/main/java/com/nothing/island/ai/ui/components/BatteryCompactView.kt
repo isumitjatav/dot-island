@@ -108,19 +108,19 @@ fun BatteryCompactView(
     }
 
     val theme = com.nothing.island.ai.ui.theme.LocalIslandTheme.current
-    val pillBorderColor = when {
-        theme.isGlassmorphic -> Color(0x45FFFFFF)
-        theme.isInverted -> Color(0xFFD0D0D0)
-        else -> borderColor
-    }
+    val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
+    val alertOverrideBorder = if (isOverheat || isLowBattery) borderColor else null
 
     Box(
-        modifier = modifier
-            .width(200.dp)
-            .height(if (isWaterdrop) 40.dp else 36.dp)
-            .clip(pillShape)
-            .background(theme.pillBackgroundColor)
-            .border(1.dp, pillBorderColor, pillShape)
+        modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+            modifier = modifier
+                .width(200.dp)
+                .height(if (isWaterdrop) 40.dp else 36.dp),
+            style = pillStyle,
+            shape = pillShape,
+            overrideBorderColor = alertOverrideBorder,
+            showActiveGlyphDot = isCharging,
+        )
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragStart = { totalDrag = 0f },
@@ -193,7 +193,7 @@ fun BatteryCompactView(
 
                             // Battery Body Outline
                             drawRoundRect(
-                                color = if (isLowBattery) Color(0xFFFFB300) else Color.White.copy(alpha = 0.85f),
+                                color = if (isLowBattery) Color(0xFFFFB300) else pillStyle.textPrimary.copy(alpha = 0.85f),
                                 topLeft = Offset(0f, 0f),
                                 size = Size(bodyW, bodyH),
                                 cornerRadius = corner,
@@ -202,7 +202,7 @@ fun BatteryCompactView(
 
                             // Battery Terminal Nipple
                             drawRoundRect(
-                                color = Color.White.copy(alpha = 0.6f),
+                                color = pillStyle.textPrimary.copy(alpha = 0.6f),
                                 topLeft = Offset(bodyW + 1.dp.toPx(), bodyH * 0.25f),
                                 size = Size(2.dp.toPx(), bodyH * 0.5f),
                                 cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
@@ -314,7 +314,7 @@ fun BatteryCompactView(
                         color = when {
                             isOverheat -> Color(0xFFFF5252)
                             isLowBattery -> Color(0xFFFFB300)
-                            else -> theme.textColorPrimary
+                            else -> pillStyle.textPrimary
                         },
                         fontSize = 11.sp,
                         fontFamily = theme.displayFont,

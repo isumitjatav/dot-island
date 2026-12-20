@@ -69,12 +69,15 @@ fun NotificationExpandedCard(
         }
     }
 
+    val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
+
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .clip(cardShape)
-            .background(NothingBlack)
-            .border(width = 1.dp, color = NothingBorder, shape = cardShape)
+        modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+            modifier = modifier.fillMaxSize(),
+            style = pillStyle,
+            shape = cardShape,
+            showActiveGlyphDot = true,
+        )
     ) {
         Column(
             modifier = Modifier
@@ -100,7 +103,7 @@ fun NotificationExpandedCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = appLabel.uppercase(),
-                        color = NothingWhite,
+                        color = pillStyle.textPrimary,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -112,13 +115,13 @@ fun NotificationExpandedCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(NothingDarkGray)
+                        .background(pillStyle.surfaceColor)
                         .clickable { onCollapse() }
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
                         text = "COLLAPSE",
-                        color = NothingWhite,
+                        color = pillStyle.textPrimary,
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
@@ -132,7 +135,7 @@ fun NotificationExpandedCard(
                     .fillMaxWidth()
                     .heightIn(max = 110.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(NothingDarkGray)
+                    .background(pillStyle.surfaceColor)
                     .clickable { onOpenContent(event.id) }
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -140,7 +143,7 @@ fun NotificationExpandedCard(
             ) {
                 Text(
                     text = event.title,
-                    color = NothingWhite,
+                    color = pillStyle.textPrimary,
                     fontSize = 13.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -150,7 +153,7 @@ fun NotificationExpandedCard(
                 if (event.text.isNotBlank()) {
                     Text(
                         text = event.text,
-                        color = NothingWhite.copy(alpha = 0.85f),
+                        color = pillStyle.textPrimary.copy(alpha = 0.85f),
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
                     )
@@ -158,7 +161,7 @@ fun NotificationExpandedCard(
                 if (!event.subText.isNullOrBlank()) {
                     Text(
                         text = event.subText,
-                        color = NothingMutedText,
+                        color = pillStyle.textSecondary,
                         fontSize = 9.sp,
                         fontFamily = FontFamily.Monospace
                     )

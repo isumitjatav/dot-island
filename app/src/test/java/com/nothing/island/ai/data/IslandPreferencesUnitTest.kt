@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.nothing.island.ai.CutoutDetector
+import com.nothing.island.ai.ui.theme.AppThemeMode
+import com.nothing.island.ai.ui.theme.PillThemeMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -455,5 +457,53 @@ class IslandPreferencesUnitTest {
         val restored = repository.preferencesFlow.first()
         assertTrue(restored.allowCallsInGames)
         assertTrue(restored.allowPriorityMessagesInGames)
+    }
+
+    @Test
+    fun testAppAndPillThemeDefaultsAndIndependentPersistence() = testScope.runTest {
+        val defaults = IslandPreferencesRepository.HARDWARE_DEFAULTS
+        assertEquals(AppThemeMode.NOTHING_DARK, defaults.appTheme)
+        assertEquals(PillThemeMode.PITCH_BLACK, defaults.pillTheme)
+        assertFalse(defaults.syncPillAccentWithAppTheme)
+
+        val initial = repository.preferencesFlow.first()
+        assertEquals(AppThemeMode.NOTHING_DARK, initial.appTheme)
+        assertEquals(PillThemeMode.PITCH_BLACK, initial.pillTheme)
+        assertFalse(initial.syncPillAccentWithAppTheme)
+
+        // Switching appTheme must preserve pillTheme
+        repository.updateAppTheme(AppThemeMode.MIDNIGHT_CYBER)
+        advanceUntilIdle()
+        val afterAppChange = repository.preferencesFlow.first()
+        assertEquals(AppThemeMode.MIDNIGHT_CYBER, afterAppChange.appTheme)
+        assertEquals(PillThemeMode.PITCH_BLACK, afterAppChange.pillTheme)
+
+        // Switching pillTheme must preserve appTheme
+        repository.updatePillThemeMode(PillThemeMode.FROSTED_GLASS)
+        advanceUntilIdle()
+        val afterPillChange = repository.preferencesFlow.first()
+        assertEquals(AppThemeMode.MIDNIGHT_CYBER, afterPillChange.appTheme)
+        assertEquals(PillThemeMode.FROSTED_GLASS, afterPillChange.pillTheme)
+
+        // Accent sync toggle persists independently
+        repository.updateSyncPillAccentWithAppTheme(true)
+        advanceUntilIdle()
+        val afterSync = repository.preferencesFlow.first()
+        assertTrue(afterSync.syncPillAccentWithAppTheme)
+        assertEquals(AppThemeMode.MIDNIGHT_CYBER, afterSync.appTheme)
+        assertEquals(PillThemeMode.FROSTED_GLASS, afterSync.pillTheme)
+    }
+
+    @Test
+    fun testUnknownStoredThemeIdsFallbackSafelyToDefaults() = testScope.runTest {
+        testDataStore.edit { prefs ->
+            prefs[stringPreferencesKey("app_theme")] = "INVALID_LEGACY_APP_THEME"
+            prefs[stringPreferencesKey("pill_theme")] = "UNKNOWN_PILL_STYLE"
+        }
+        advanceUntilIdle()
+
+        val resolved = repository.preferencesFlow.first()
+        assertEquals(AppThemeMode.NOTHING_DARK, resolved.appTheme)
+        assertEquals(PillThemeMode.PITCH_BLACK, resolved.pillTheme)
     }
 }

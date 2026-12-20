@@ -248,6 +248,12 @@ class IslandNotificationListenerService : NotificationListenerService() {
         } catch (e: Exception) {
             Log.w(TAG, "Failed to start media tracking on listener connected", e)
         }
+
+        if (com.nothing.island.ai.IslandAccessibilityService.isRunning ||
+            com.nothing.island.ai.IslandOverlayService.isRunning
+        ) {
+            SystemHeadsUpController.syncPersistedMutePreferenceAsync(applicationContext)
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -395,15 +401,19 @@ class IslandNotificationListenerService : NotificationListenerService() {
             IslandEvent.CallEnded(id = "call_end_$key", callId = key)
         )
         controller.collapse()
+        controller.evaluateGameMode()
         Log.i(TAG, "R9 call ended for key=$key ($reason)")
     }
 
     override fun onListenerDisconnected() {
         Log.i(TAG, "IslandNotificationListenerService disconnected.")
         cleanupListenerState()
-        // Automatically restore system heads-up notifications so user is never stuck
+        // Restore system heads-up notifications only when no Dot Island overlay host remains active
         try {
-            SystemHeadsUpController(applicationContext).restoreSystemHeadsUp()
+            SystemHeadsUpController(applicationContext).restoreSystemHeadsUpIfNoHostActive(
+                isAccessibilityActive = com.nothing.island.ai.IslandAccessibilityService.isRunning,
+                isOverlayServiceActive = com.nothing.island.ai.IslandOverlayService.isRunning
+            )
         } catch (e: Exception) {
             Log.w(TAG, "Failed to restore system heads-up on disconnect", e)
         }
@@ -851,6 +861,7 @@ class IslandNotificationListenerService : NotificationListenerService() {
                 )
 
                 controller.eventEngine.emit(dismissalEvent)
+                controller.evaluateGameMode()
                 Log.d(TAG, "Notification dismissal emitted: id=$key, pkg=${sbn.packageName}")
             } catch (e: Exception) {
                 Log.e(TAG, "Error processing notification removal for key=$key", e)

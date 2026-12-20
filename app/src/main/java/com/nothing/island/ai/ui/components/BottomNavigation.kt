@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nothing.island.ai.navigation.IslandDestination
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 import com.nothing.island.ai.ui.theme.NothingTokens
 
 /**
@@ -54,6 +55,7 @@ fun NothingBottomNavigation(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val appTheme = LocalAppTheme.current
 
     Box(
         modifier = modifier
@@ -66,10 +68,10 @@ fun NothingBottomNavigation(
         Box(
             modifier = Modifier
                 .clip(pillShape)
-                .background(Color(0xE018181C)) // Translucent frosted dark glass
+                .background(appTheme.navContainer)
                 .border(
                     width = 1.2.dp,
-                    color = Color(0x38FFFFFF), // Specular liquid glass rim
+                    color = appTheme.navBorder,
                     shape = pillShape
                 )
                 .padding(horizontal = 6.dp, vertical = 5.dp)
@@ -94,19 +96,19 @@ fun NothingBottomNavigation(
                     }
 
                     val textColor by animateColorAsState(
-                        targetValue = if (isSelected) NothingTokens.NothingTextPrimary else NothingTokens.NothingTextTertiary,
+                        targetValue = if (isSelected) appTheme.textPrimary else appTheme.textMuted,
                         animationSpec = tween(durationMillis = 180),
                         label = "NavTextColor"
                     )
 
                     val pillBg by animateColorAsState(
-                        targetValue = if (isSelected) Color(0xFF2B2B30) else Color.Transparent,
+                        targetValue = if (isSelected) appTheme.navSelectedPill else Color.Transparent,
                         animationSpec = tween(durationMillis = 180),
                         label = "NavPillBg"
                     )
 
                     val borderColor by animateColorAsState(
-                        targetValue = if (isSelected) Color(0x30FFFFFF) else Color.Transparent,
+                        targetValue = if (isSelected) appTheme.borderProminent else Color.Transparent,
                         animationSpec = tween(durationMillis = 180),
                         label = "NavBorderColor"
                     )
@@ -149,13 +151,13 @@ fun NothingBottomNavigation(
                                     modifier = Modifier
                                         .size(5.dp)
                                         .clip(CircleShape)
-                                        .background(NothingTokens.NothingRed)
+                                        .background(appTheme.accent)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                             } else {
                                 Text(
                                     text = tabGlyph,
-                                    color = NothingTokens.NothingTextTertiary,
+                                    color = appTheme.textMuted,
                                     fontSize = 10.sp
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))

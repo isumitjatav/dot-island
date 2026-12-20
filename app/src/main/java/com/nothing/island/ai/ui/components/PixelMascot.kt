@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 import com.nothing.island.ai.ui.theme.NothingTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -559,8 +560,9 @@ private fun MascotCompanionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val appTheme = LocalAppTheme.current
     val borderColor by animateColorAsState(
-        targetValue = if (isSelected) NothingTokens.NothingRed else NothingTokens.NothingBorderSubtle,
+        targetValue = if (isSelected) appTheme.accent else appTheme.borderSubtle,
         animationSpec = tween(180),
         label = "companionCardBorder",
     )
@@ -573,7 +575,7 @@ private fun MascotCompanionCard(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(NothingTokens.NothingSurfaceLow)
+            .background(appTheme.cardSurface)
             .border(
                 width = if (isSelected) 1.5.dp else 1.dp,
                 color = borderColor,
@@ -641,7 +643,7 @@ private fun MascotCompanionCard(
         ) {
             Text(
                 text = sprite.displayName,
-                color = Color.White,
+                color = appTheme.textPrimary,
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,

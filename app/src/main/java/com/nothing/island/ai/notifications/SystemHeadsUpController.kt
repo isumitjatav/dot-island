@@ -6,8 +6,10 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.nothing.island.ai.data.IslandPreferencesRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
@@ -53,6 +55,39 @@ class SystemHeadsUpController(
     companion object {
         private const val TAG = "SystemHeadsUpCtrl"
         const val SETTING_KEY = "heads_up_notifications_enabled"
+        private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        /**
+         * Reads the user's persisted "Auto-Silence System Pop-ups" preference and re-applies
+         * system heads-up muting if desired and WRITE_SECURE_SETTINGS is granted.
+         */
+        suspend fun syncPersistedMutePreference(context: Context): Boolean {
+            val appCtx = context.applicationContext ?: context
+            val controller = SystemHeadsUpController(appCtx)
+            if (!controller.hasSecureSettingsPermission()) {
+                return false
+            }
+            val repo = IslandPreferencesRepository.getInstance(appCtx)
+            val desired = repo.resolveDesiredAutoSilenceSystemPopups(
+                hasSecurePermission = true,
+                isSystemCurrentlyMuted = controller.isSystemHeadsUpMuted()
+            )
+            return controller.syncDesiredMuteState(desired)
+        }
+
+        /**
+         * Fire-and-forget wrapper for service lifecycle hooks.
+         */
+        fun syncPersistedMutePreferenceAsync(context: Context) {
+            val appCtx = context.applicationContext ?: context
+            syncScope.launch {
+                try {
+                    syncPersistedMutePreference(appCtx)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to sync persisted heads-up mute preference", e)
+                }
+            }
+        }
     }
 
     /**
@@ -88,6 +123,45 @@ class SystemHeadsUpController(
             Log.i(TAG, "System heads-up banners ${if (muted) "muted" else "restored"}")
         }
         return success
+    }
+
+    /**
+     * Re-applies the user's persisted "Auto-Silence System Pop-ups" state when a Dot Island
+     * service connects (for example, right after toggling Accessibility off and back on).
+     *
+     * @return true if mute was enforced/verified active, false otherwise.
+     */
+    fun syncDesiredMuteState(desiredMuted: Boolean): Boolean {
+        if (!hasSecureSettingsPermission()) {
+            Log.w(TAG, "WRITE_SECURE_SETTINGS not granted, cannot sync desired heads-up mute")
+            return false
+        }
+        if (!desiredMuted) {
+            return false
+        }
+        if (!isSystemHeadsUpMuted()) {
+            return setSystemHeadsUpMuted(true)
+        }
+        return true
+    }
+
+    /**
+     * Restores system heads-up banners to enabled state (value = 1) ONLY when no Dot Island
+     * overlay host remains active. Prevents Accessibility unbinds or transient listener
+     * disconnects from accidentally resetting the user's popup silence toggle.
+     */
+    fun restoreSystemHeadsUpIfNoHostActive(
+        isAccessibilityActive: Boolean,
+        isOverlayServiceActive: Boolean
+    ): Boolean {
+        if (isAccessibilityActive || isOverlayServiceActive) {
+            Log.d(
+                TAG,
+                "Preserving system heads-up setting while overlay host remains active (a11y=$isAccessibilityActive, overlay=$isOverlayServiceActive)"
+            )
+            return false
+        }
+        return restoreSystemHeadsUp()
     }
 
     /**

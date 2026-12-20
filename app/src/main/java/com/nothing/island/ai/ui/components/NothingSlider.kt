@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nothing.island.ai.ui.theme.LocalAppTheme
 import com.nothing.island.ai.ui.theme.NothingTokens
 
 /**
@@ -47,8 +48,9 @@ fun NothingSlider(
     formattedValue: String? = null,
     steps: Int = 0,
     enabled: Boolean = true,
-    activeColor: Color = NothingTokens.NothingRed
+    activeColor: Color = LocalAppTheme.current.accent
 ) {
+    val appTheme = LocalAppTheme.current
     var isInteracting by remember { mutableStateOf(false) }
     val badgeScale by animateFloatAsState(
         targetValue = if (isInteracting) 1.08f else 1f,
@@ -59,12 +61,12 @@ fun NothingSlider(
         label = "SliderBadgeScale",
     )
     val badgeBg by animateColorAsState(
-        targetValue = if (isInteracting) activeColor.copy(alpha = 0.22f) else NothingTokens.NothingSurfaceMedium,
+        targetValue = if (isInteracting) activeColor.copy(alpha = 0.22f) else appTheme.elevatedSurface,
         animationSpec = tween(durationMillis = 150),
         label = "SliderBadgeBg",
     )
     val badgeBorder by animateColorAsState(
-        targetValue = if (isInteracting) activeColor else NothingTokens.NothingBorderSubtle,
+        targetValue = if (isInteracting) activeColor else appTheme.borderSubtle,
         animationSpec = tween(durationMillis = 150),
         label = "SliderBadgeBorder",
     )
@@ -83,7 +85,7 @@ fun NothingSlider(
                 if (label != null) {
                     Text(
                         text = label,
-                        color = if (enabled) NothingTokens.NothingTextPrimary else NothingTokens.NothingTextDisabled,
+                        color = if (enabled) appTheme.textPrimary else appTheme.textMuted,
                         fontSize = 14.sp,
                         fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Medium
@@ -104,7 +106,7 @@ fun NothingSlider(
                     ) {
                         Text(
                             text = formattedValue,
-                            color = if (enabled) NothingTokens.NothingTextPrimary else NothingTokens.NothingTextDisabled,
+                            color = if (enabled) appTheme.textPrimary else appTheme.textMuted,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold
