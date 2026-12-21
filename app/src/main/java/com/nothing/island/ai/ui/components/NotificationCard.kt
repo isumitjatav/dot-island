@@ -675,9 +675,12 @@ fun NotificationCard(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val combinedProgressText = "${state.title.orEmpty()} ${state.body.orEmpty()}"
+                            val isInstalling = combinedProgressText.contains("install", ignoreCase = true) &&
+                                !combinedProgressText.contains("installed", ignoreCase = true)
                             val stateLabel = when (state.progressState) {
                                 DownloadProgressState.DOWNLOADING -> "DOWNLOADING"
-                                DownloadProgressState.INDETERMINATE -> "DOWNLOADING..."
+                                DownloadProgressState.INDETERMINATE -> if (isInstalling) "INSTALLING..." else "DOWNLOADING..."
                                 DownloadProgressState.PAUSED -> "PAUSED"
                                 DownloadProgressState.COMPLETED -> "DOWNLOAD COMPLETE"
                                 DownloadProgressState.FAILED -> "DOWNLOAD FAILED"

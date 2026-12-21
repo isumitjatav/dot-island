@@ -117,11 +117,29 @@ class IslandPriorityManager(
                         return@withLock
                     }
 
-                    // In-place update for identical notification ID: preserves active timeout countdown deadline
+                    // In-place update for identical notification ID: keep presentation identity while
+                    // synchronizing persistent <-> timed transitions (e.g. Downloading -> Complete).
                     val current = activeEvent
                     if (current is IslandEvent.NotificationPosted && event is IslandEvent.NotificationPosted && current.id == event.id) {
-                        Log.d(TAG, "IN-PLACE UPDATE: Updating active notification ${event.id} in-place without resetting timeout.")
                         activeEvent = event
+                        if (event.timeoutMs == 0L) {
+                            if (activeTimeoutJob != null) {
+                                activeTimeoutJob?.cancel()
+                                activeTimeoutJob = null
+                            }
+                            Log.d(TAG, "IN-PLACE UPDATE: Updating persistent progress notification ${event.id} in-place.")
+                        } else if (activeTimeoutJob == null || current.timeoutMs == 0L) {
+                            val timeoutDuration = event.timeoutMs
+                            val targetPresentationId = activePresentationId
+                            activeTimeoutJob?.cancel()
+                            Log.d(TAG, "IN-PLACE UPDATE: Scheduling terminal timeout (${timeoutDuration}ms) for ${event.id}.")
+                            activeTimeoutJob = scope.launch {
+                                delay(timeoutDuration)
+                                onTimeoutExpired(targetPresentationId, event)
+                            }
+                        } else {
+                            Log.d(TAG, "IN-PLACE UPDATE: Updating active notification ${event.id} in-place without resetting timeout.")
+                        }
                         onStateResolved(event, event.priority, activePresentationId)
                         return@withLock
                     }

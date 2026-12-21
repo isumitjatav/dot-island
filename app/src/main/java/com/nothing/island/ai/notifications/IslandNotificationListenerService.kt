@@ -731,9 +731,10 @@ class IslandNotificationListenerService : NotificationListenerService() {
                 val controller = IslandOverlayController.getInstance(applicationContext)
                 val historyRepo = controller.historyRepository
 
-                // Suppress message popup if user currently has this messaging app open in the foreground
+                // Suppress popup if user already has this app open, except active progress transitions
                 val fgPkg = controller.currentForegroundPackage
-                if (fgPkg != null && fgPkg == sbn.packageName) {
+                val isExistingProgressUpdate = historyRepo.getEntry(key)?.hasProgress == true
+                if (fgPkg != null && fgPkg == sbn.packageName && !isExistingProgressUpdate) {
                     Log.d(TAG, "Suppressed message popup: user already has $fgPkg in foreground")
                     return@launch
                 }

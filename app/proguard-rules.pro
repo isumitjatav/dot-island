@@ -1,11 +1,28 @@
 # Nothing Island ProGuard / R8 Rules
 
-# Preserve all app models, themes, state classes, services, and receivers
--keep class com.nothing.island.ai.** { *; }
--keepclassmembers class com.nothing.island.ai.** { *; }
--keep enum com.nothing.island.ai.** { *; }
+# Strip verbose/debug logs in release builds
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+}
 
-# Keep reflection targets used for WindowManager touch-region passthrough and Bluetooth metadata
+# Preserve manifest entry points and annotated reflection targets
+-keep class * extends android.app.Activity
+-keep class * extends android.app.Service
+-keep class * extends android.content.BroadcastReceiver
+-keep class * extends android.content.ContentProvider
+-keep @androidx.annotation.Keep class * { *; }
+-keepclassmembers class * {
+    @androidx.annotation.Keep *;
+}
+
+# Preserve enums used with .valueOf(...) / DataStore string mapping
+-keepclassmembers enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+
+# Preserve reflection targets used for WindowManager touch-region passthrough and Bluetooth metadata
 -keepclassmembers class android.view.ViewTreeObserver$InternalInsetsInfo { *; }
 -keep interface android.view.ViewTreeObserver$OnComputeInternalInsetsListener { *; }
 -keepclassmembers class android.bluetooth.BluetoothDevice {

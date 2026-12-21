@@ -406,7 +406,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
                 previewMode = prefs.previewMode,
                 actionGeneration = actionGen,
             )
-            Log.d(TAG, "Persisted missed call into Recent Alerts history: id=${event.id}, caller=${event.callerDisplayName}")
+            Log.d(TAG, "Persisted missed call into Recent Alerts history: id=${event.id}")
         } catch (e: Exception) {
             Log.w(TAG, "Failed to persist missed call into history", e)
         }
@@ -417,7 +417,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
         val intent = buildCallBackIntent(phoneNumber, callerDisplayName)
         try {
             appContext.startActivity(intent)
-            Log.i(TAG, "Call Back launched (${intent.action}) for missed call target=${phoneNumber ?: callerDisplayName ?: "dialer"}")
+            Log.i(TAG, "Call Back launched (${intent.action}) for missed call")
         } catch (e: Exception) {
             Log.w(TAG, "Failed to launch ${intent.action} for missed call; falling back to ACTION_DIAL", e)
             runCatching {
@@ -943,7 +943,12 @@ class IslandOverlayController private constructor(private val appContext: Contex
                 addAction(Intent.ACTION_USER_PRESENT)
             }
             try {
-                appContext.registerReceiver(keyguardReceiver, filter)
+                ContextCompat.registerReceiver(
+                    appContext,
+                    keyguardReceiver,
+                    filter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
                 isKeyguardReceiverRegistered = true
                 Log.d(TAG, "Keyguard receiver registered successfully.")
             } catch (e: Exception) {
@@ -1077,11 +1082,12 @@ class IslandOverlayController private constructor(private val appContext: Contex
                         if (shouldEmitSystemEvent(event)) eventEngine.emit(event)
                     }
                     val filter = SystemEventsReceiver.createIntentFilter()
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        appContext.registerReceiver(systemEventsReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-                    } else {
-                        appContext.registerReceiver(systemEventsReceiver, filter)
-                    }
+                    ContextCompat.registerReceiver(
+                        appContext,
+                        systemEventsReceiver,
+                        filter,
+                        ContextCompat.RECEIVER_NOT_EXPORTED
+                    )
                 }
 
                 // Smart Music Auto-expansion observer
@@ -1099,7 +1105,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
                             repository.state.value.mode == IslandMode.COLLAPSED &&
                             !computeShouldHideForGameMode()
                         ) {
-                            Log.d(TAG, "Auto-expanding music for new track: ${track.trackTitle}")
+                            Log.d(TAG, "Auto-expanding music for new track (${track.packageName})")
                             expandMusic() // schedules its own auto-collapse
                         }
                     }
@@ -1497,11 +1503,12 @@ class IslandOverlayController private constructor(private val appContext: Contex
                         if (shouldEmitSystemEvent(event)) eventEngine.emit(event)
                     }
                     val filter = SystemEventsReceiver.createIntentFilter()
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        appContext.registerReceiver(systemEventsReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-                    } else {
-                        appContext.registerReceiver(systemEventsReceiver, filter)
-                    }
+                    ContextCompat.registerReceiver(
+                        appContext,
+                        systemEventsReceiver,
+                        filter,
+                        ContextCompat.RECEIVER_NOT_EXPORTED
+                    )
                 }
 
                 // Smart Music Auto-expansion observer
@@ -1519,7 +1526,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
                             repository.state.value.mode == IslandMode.COLLAPSED &&
                             !computeShouldHideForGameMode()
                         ) {
-                            Log.d(TAG, "Auto-expanding music for new track: ${track.trackTitle}")
+                            Log.d(TAG, "Auto-expanding music for new track (${track.packageName})")
                             expandMusic() // schedules its own auto-collapse
                         }
                     }

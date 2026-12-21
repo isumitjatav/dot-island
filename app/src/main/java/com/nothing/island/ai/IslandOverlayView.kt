@@ -487,7 +487,9 @@ fun IslandOverlayView(
             activeNotification
         } else {
             projectedHistory.firstOrNull {
-                it.hasProgress && (it.progressState == DownloadProgressState.DOWNLOADING || it.progressState == DownloadProgressState.INDETERMINATE)
+                it.isSystemActive &&
+                    it.hasProgress &&
+                    (it.progressState == DownloadProgressState.DOWNLOADING || it.progressState == DownloadProgressState.INDETERMINATE)
             }
         }
     }

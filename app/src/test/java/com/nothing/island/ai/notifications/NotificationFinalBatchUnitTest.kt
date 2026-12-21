@@ -4,8 +4,18 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import com.nothing.island.ai.engine.DownloadProgressState
+import com.nothing.island.ai.engine.IslandEvent
+import com.nothing.island.ai.engine.IslandEventEngine
 import com.nothing.island.ai.engine.IslandPriority
+import com.nothing.island.ai.engine.IslandPriorityManager
+import com.nothing.island.ai.telephony.DialerBridgeActivity
 import com.nothing.island.ai.ui.components.NotificationCardResolver
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -452,5 +462,237 @@ class NotificationFinalBatchUnitTest {
         assertFalse("HIDDEN preview mode must yield shouldRender=false", state.shouldRender)
         assertNull(state.title)
         assertNull(state.body)
+    }
+
+    // =========================================================================
+    // 5. DOWNLOAD -> INSTALL -> COMPLETE / REMOVED LIFECYCLE & SECURITY
+    // =========================================================================
+
+    @Test
+    fun testDownloadToInstallToCompleteMetadataTransitions() {
+        val downloading = NotificationFilter.resolveProgressMetadata(
+            hasProgressExtra = true,
+            hasMaxExtra = true,
+            hasIndeterminateExtra = false,
+            category = Notification.CATEGORY_PROGRESS,
+            progress = 40,
+            maxProgress = 100,
+            isIndeterminate = false,
+            title = "Dot Island APK",
+            text = "Downloading 40%",
+        )
+        assertEquals(true to DownloadProgressState.DOWNLOADING, downloading)
+
+        val downloaded100 = NotificationFilter.resolveProgressMetadata(
+            hasProgressExtra = true,
+            hasMaxExtra = true,
+            hasIndeterminateExtra = false,
+            category = Notification.CATEGORY_PROGRESS,
+            progress = 100,
+            maxProgress = 100,
+            isIndeterminate = false,
+            title = "Dot Island APK",
+            text = "Downloading 100%",
+        )
+        assertEquals(true to DownloadProgressState.COMPLETED, downloaded100)
+
+        // Package installer/Play Store often flips text to "Installing..." while maxProgress stays 100 or clears to 0
+        val installingWith100 = NotificationFilter.resolveProgressMetadata(
+            hasProgressExtra = true,
+            hasMaxExtra = true,
+            hasIndeterminateExtra = false,
+            category = Notification.CATEGORY_PROGRESS,
+            progress = 100,
+            maxProgress = 100,
+            isIndeterminate = false,
+            title = "Dot Island APK",
+            text = "Installing...",
+        )
+        assertEquals(true to DownloadProgressState.INDETERMINATE, installingWith100)
+
+        val installingOnlyIndeterminate = NotificationFilter.resolveProgressMetadata(
+            hasProgressExtra = false,
+            hasMaxExtra = false,
+            hasIndeterminateExtra = true,
+            category = null,
+            progress = 0,
+            maxProgress = 0,
+            isIndeterminate = true,
+            title = "Dot Island",
+            text = "Installing...",
+        )
+        assertEquals(true to DownloadProgressState.INDETERMINATE, installingOnlyIndeterminate)
+
+        // Cleared progress bar (0/0, non-indeterminate) with no completion text stops active progress ring
+        val clearedProgress = NotificationFilter.resolveProgressMetadata(
+            hasProgressExtra = true,
+            hasMaxExtra = true,
+            hasIndeterminateExtra = false,
+            category = Notification.CATEGORY_PROGRESS,
+            progress = 0,
+            maxProgress = 0,
+            isIndeterminate = false,
+            title = "Dot Island",
+            text = "Tap to open",
+        )
+        assertEquals(false to DownloadProgressState.NONE, clearedProgress)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun testProgressLifecycle_downloadingToInstallingToCompleteAndRemoved_updatesAndClearsCleanly() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val managerScope = TestScope(dispatcher)
+        val engine = IslandEventEngine()
+        var resolvedEvent: IslandEvent? = null
+        var resolvedPresentationId = ""
+        val priorityManager = IslandPriorityManager(managerScope) { event, _, presId ->
+            resolvedEvent = event
+            resolvedPresentationId = presId
+        }
+
+        val key = "pkg|app|42"
+        val step40 = filter.filter(
+            RawNotificationData(
+                key = key,
+                packageName = "com.android.vending",
+                appLabel = "Play Store",
+                title = "App Update",
+                text = "Downloading 40%",
+                category = Notification.CATEGORY_PROGRESS,
+                isOngoing = true,
+                progress = 40,
+                maxProgress = 100,
+                hasProgress = true,
+                progressState = DownloadProgressState.DOWNLOADING,
+            ),
+            NotificationPreferences.DEFAULTS,
+        )!!
+        val step100 = filter.filter(
+            RawNotificationData(
+                key = key,
+                packageName = "com.android.vending",
+                appLabel = "Play Store",
+                title = "App Update",
+                text = "Downloading 100%",
+                category = Notification.CATEGORY_PROGRESS,
+                isOngoing = true,
+                progress = 100,
+                maxProgress = 100,
+                hasProgress = true,
+                progressState = DownloadProgressState.COMPLETED,
+            ),
+            NotificationPreferences.DEFAULTS,
+        )!!
+        val stepInstalling = filter.filter(
+            RawNotificationData(
+                key = key,
+                packageName = "com.android.vending",
+                appLabel = "Play Store",
+                title = "App Update",
+                text = "Installing...",
+                category = Notification.CATEGORY_PROGRESS,
+                isOngoing = true,
+                progress = 0,
+                maxProgress = 0,
+                isIndeterminate = true,
+                hasProgress = true,
+                progressState = DownloadProgressState.INDETERMINATE,
+            ),
+            NotificationPreferences.DEFAULTS,
+        )!!
+        val stepInstalledNoProgress = filter.filter(
+            RawNotificationData(
+                key = key,
+                packageName = "com.android.vending",
+                appLabel = "Play Store",
+                title = "App Update",
+                text = "Installed",
+                category = null,
+                isOngoing = false,
+                progress = 0,
+                maxProgress = 0,
+                isIndeterminate = false,
+                hasProgress = false,
+                progressState = DownloadProgressState.NONE,
+            ),
+            NotificationPreferences.DEFAULTS,
+        )!!
+
+        assertTrue("40% event must pass engine", engine.emit(step40))
+        priorityManager.processEvent(step40)
+        val initialPresId = resolvedPresentationId
+        assertEquals(40, (resolvedEvent as IslandEvent.NotificationPosted).progress)
+
+        // Rapid update (0ms later) must NOT be throttled by IslandEventEngine
+        assertTrue("100% update must not be dropped/throttled", engine.emit(step100))
+        priorityManager.processEvent(step100)
+        assertEquals(initialPresId, resolvedPresentationId)
+        assertEquals(DownloadProgressState.COMPLETED, (resolvedEvent as IslandEvent.NotificationPosted).progressState)
+
+        // Transition into indeterminate "Installing..." cancels any completion timer and stays persistent
+        assertTrue("Installing transition must pass engine", engine.emit(stepInstalling))
+        priorityManager.processEvent(stepInstalling)
+        assertEquals(DownloadProgressState.INDETERMINATE, (resolvedEvent as IslandEvent.NotificationPosted).progressState)
+        assertEquals(0L, stepInstalling.timeoutMs)
+        managerScope.advanceTimeBy(10_000L)
+        managerScope.runCurrent()
+        assertNotNull("Active Installing pill must not time out prematurely", resolvedEvent)
+
+        // Transition to terminal "Installed" with no progress extra schedules terminal timeout & auto-clears
+        assertTrue("Installed transition must pass engine", engine.emit(stepInstalledNoProgress))
+        priorityManager.processEvent(stepInstalledNoProgress)
+        assertEquals(DownloadProgressState.NONE, (resolvedEvent as IslandEvent.NotificationPosted).progressState)
+        assertEquals("Installed", (resolvedEvent as IslandEvent.NotificationPosted).text)
+
+        managerScope.advanceTimeBy(5_000L)
+        managerScope.runCurrent()
+        assertNull("Completed/Installed pill must auto-clear instead of sticking", resolvedEvent)
+
+        // Also verify immediate removal via onNotificationRemoved + repository cleanup
+        val stepRestart = step40.copy(progress = 65)
+        priorityManager.processEvent(stepRestart)
+        repository.recordNotification(
+            key = key,
+            packageName = "com.android.vending",
+            appDisplayName = "Play Store",
+            title = "App Update",
+            text = "Downloading 65%",
+            category = Notification.CATEGORY_PROGRESS,
+            postTime = 2000L,
+            sourcePostTime = 2000L,
+            ingestSequence = 1L,
+            isOngoing = true,
+            isClearable = false,
+            visibility = 0,
+            previewMode = NotificationPreviewMode.FULL,
+            actionGeneration = 1L,
+            progress = 65,
+            maxProgress = 100,
+            isIndeterminate = false,
+            hasProgress = true,
+            progressState = DownloadProgressState.DOWNLOADING,
+        )
+        repository.markSystemNotificationRemoved(key, removalPostTime = 3000L, removalSequence = 2L)
+        priorityManager.processEvent(IslandEvent.NotificationDismissed(id = key, targetNotificationId = key, packageName = "com.android.vending"))
+        assertNull("Removed notification must immediately clear active pill", resolvedEvent)
+        val entry = repository.getEntry(key)!!
+        assertFalse("Removed notification must be inactive", entry.isSystemActive)
+        assertFalse("Removed notification must clear active progress flag", entry.hasProgress)
+        assertEquals(DownloadProgressState.NONE, entry.progressState)
+    }
+
+    @Test
+    fun testDialerBridgeSanitizeDialNumber() {
+        assertEquals("+91 98765-43210", DialerBridgeActivity.sanitizeDialNumber("+91 98765-43210"))
+        assertEquals("(555) 123-4567", DialerBridgeActivity.sanitizeDialNumber("(555) 123-4567"))
+        assertEquals("*123#", DialerBridgeActivity.sanitizeDialNumber("*123#"))
+        assertEquals("9876543210", DialerBridgeActivity.sanitizeDialNumber("9876543210;javascript:alert(1)"))
+        assertEquals("+919876543210", DialerBridgeActivity.sanitizeDialNumber("+919876543210;phone-context=evil.com"))
+        assertEquals("9876543210", DialerBridgeActivity.sanitizeDialNumber("9876543210;foo=bar@evil"))
+        assertNull(DialerBridgeActivity.sanitizeDialNumber(";12345"))
+        assertNull(DialerBridgeActivity.sanitizeDialNumber("hello world"))
+        assertNull(DialerBridgeActivity.sanitizeDialNumber("   "))
+        assertEquals(32, DialerBridgeActivity.sanitizeDialNumber("1".repeat(50))!!.length)
     }
 }

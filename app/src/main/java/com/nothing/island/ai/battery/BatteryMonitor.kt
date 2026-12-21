@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.nothing.island.ai.data.IslandPreferencesRepository
 import com.nothing.island.ai.engine.IslandEvent
 import com.nothing.island.ai.engine.IslandEventEngine
@@ -93,7 +94,12 @@ class BatteryMonitor(
 
         try {
             // Register receiver and get initial sticky broadcast
-            val initialIntent = context.registerReceiver(batteryReceiver, filter)
+            val initialIntent = ContextCompat.registerReceiver(
+                context,
+                batteryReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
             isRegistered = true
             Log.i(TAG, "BatteryMonitor registered successfully.")
 

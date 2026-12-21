@@ -168,11 +168,62 @@ class DialerAndRecordingUnitTest {
     }
 
     @Test
-    fun testRecordingFilenameMetadataRoundTrip() {
-        val fileName = CallRecordingManager.buildRecordingFileName(1700000001234L, "Carl Pei", "+1 555-0199")
-        val parsed = CallRecordingManager.parseRecordingMetadata(fileName)
-        assertEquals(1700000001234L, parsed.timestampMs)
-        assertEquals("Carl Pei", parsed.callerName)
-        assertEquals("+1555-0199", parsed.phoneNumber)
+    fun testRecordingFilenameOmitsPiiAndLegacyMetadataStillParses() {
+        val privateName = CallRecordingManager.buildRecordingFileName(
+            timestampMs = 1700000001234L,
+            callerName = "Carl Pei",
+            phoneNumber = "+1 555-0199",
+            uniqueId = "a1b2c3d4e5f6",
+        )
+        assertEquals("DotIslandCall__1700000001234__a1b2c3d4e5f6.m4a", privateName)
+        assertFalse("Private filename must not expose caller name", privateName.contains("Carl", ignoreCase = true))
+        assertFalse("Private filename must not expose caller surname", privateName.contains("Pei", ignoreCase = true))
+        assertFalse("Private filename must not expose phone number", privateName.contains("0199"))
+
+        val parsedPrivate = CallRecordingManager.parseRecordingMetadata(privateName)
+        assertEquals(1700000001234L, parsedPrivate.timestampMs)
+        assertEquals("Private Call", parsedPrivate.callerName)
+        assertEquals("", parsedPrivate.phoneNumber)
+
+        // Legacy MediaStore filenames remain readable without data loss
+        val legacyParsed = CallRecordingManager.parseRecordingMetadata(
+            "DotIslandCall__1700000001234__Carl-Pei__+1555-0199.m4a",
+        )
+        assertEquals(1700000001234L, legacyParsed.timestampMs)
+        assertEquals("Carl Pei", legacyParsed.callerName)
+        assertEquals("+1555-0199", legacyParsed.phoneNumber)
+    }
+
+    @Test
+    fun testPrivateRecordingDirectoryAndMetadataIsolation() {
+        val tempRoot = java.nio.file.Files.createTempDirectory("dot_island_rec_test").toFile()
+        try {
+            val mockContext = object : android.content.ContextWrapper(null) {
+                override fun getFilesDir(): java.io.File = tempRoot
+            }
+            val fileName = CallRecordingManager.buildRecordingFileName(1700000005678L, "Anoop", "+919876543210")
+            val clipFile = java.io.File(java.io.File(tempRoot, "call_recordings").apply { mkdirs() }, fileName)
+            clipFile.writeBytes(byteArrayOf(1, 2, 3, 4))
+
+            CallRecordingManager.savePrivateMetadata(
+                context = mockContext,
+                fileName = fileName,
+                callerName = "Anoop",
+                phoneNumber = "+919876543210",
+                createdAtMs = 1700000005678L,
+                durationMs = 4200L,
+            )
+
+            val loaded = CallRecordingManager.loadPrivateMetadataMap(mockContext)
+            assertTrue(loaded.containsKey(fileName))
+            assertEquals("Anoop", loaded[fileName]?.callerName)
+            assertEquals("+919876543210", loaded[fileName]?.phoneNumber)
+            assertEquals(4200L, loaded[fileName]?.durationMs)
+
+            CallRecordingManager.removePrivateMetadata(mockContext, fileName)
+            assertFalse(CallRecordingManager.loadPrivateMetadataMap(mockContext).containsKey(fileName))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
     }
 }

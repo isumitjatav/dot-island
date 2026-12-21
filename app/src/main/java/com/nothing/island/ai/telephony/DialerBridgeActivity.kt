@@ -25,6 +25,16 @@ class DialerBridgeActivity : Activity() {
 
     companion object {
         private const val TAG = "DialerBridgeActivity"
+        private const val MAX_DIAL_NUMBER_LENGTH = 32
+        private val SANITIZE_DIAL_REGEX = Regex("[^0-9+*#,\\s()-]")
+
+        internal fun sanitizeDialNumber(raw: String?): String? {
+            if (raw.isNullOrBlank()) return null
+            val beforeParams = raw.substringBefore(';')
+            val trimmed = beforeParams.trim().take(MAX_DIAL_NUMBER_LENGTH)
+            val cleaned = SANITIZE_DIAL_REGEX.replace(trimmed, "").trim()
+            return cleaned.takeIf { it.isNotEmpty() && it.any(Char::isDigit) }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,19 +51,24 @@ class DialerBridgeActivity : Activity() {
 
     private fun openPhoneDialer(incomingIntent: Intent) {
         try {
-            val telNumber = incomingIntent.data?.schemeSpecificPart
-                ?: incomingIntent.dataString?.removePrefix("tel:")?.takeIf { it.isNotBlank() }
+            val rawNumber = incomingIntent.data
+                ?.takeIf { it.scheme.equals("tel", ignoreCase = true) }
+                ?.schemeSpecificPart
+                ?: incomingIntent.dataString
+                    ?.takeIf { it.startsWith("tel:", ignoreCase = true) }
+                    ?.substring(4)
+            val telNumber = sanitizeDialNumber(rawNumber)
 
             val mainIntent = Intent(this, MainActivity::class.java).apply {
                 action = Intent.ACTION_VIEW
                 putExtra(MainActivity.EXTRA_DESTINATION, IslandDestination.Dialer.route)
-                if (!telNumber.isNullOrBlank()) {
+                if (telNumber != null) {
                     putExtra(MainActivity.EXTRA_DIAL_NUMBER, telNumber)
                 }
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
             startActivity(mainIntent)
-            Log.d(TAG, "Launched PhoneDialerScreen in MainActivity with number: $telNumber")
+            Log.d(TAG, "Launched PhoneDialerScreen in MainActivity")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to launch PhoneDialerScreen", e)
         }

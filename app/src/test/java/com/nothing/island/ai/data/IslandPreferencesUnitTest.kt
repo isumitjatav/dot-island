@@ -506,4 +506,19 @@ class IslandPreferencesUnitTest {
         assertEquals(AppThemeMode.NOTHING_DARK, resolved.appTheme)
         assertEquals(PillThemeMode.PITCH_BLACK, resolved.pillTheme)
     }
+
+    @Test
+    fun testSecureScreenEnabledDefaultsFalseAndPersistsOptIn() = testScope.runTest {
+        assertFalse(IslandPreferencesRepository.HARDWARE_DEFAULTS.secureScreenEnabled)
+        assertFalse(repository.preferencesFlow.first().secureScreenEnabled)
+
+        repository.updateSecureScreenEnabled(true)
+        advanceUntilIdle()
+        assertTrue(repository.livePreferences.value.secureScreenEnabled)
+        assertTrue(repository.preferencesFlow.first().secureScreenEnabled)
+
+        repository.updateSecureScreenEnabled(false)
+        advanceUntilIdle()
+        assertFalse(repository.preferencesFlow.first().secureScreenEnabled)
+    }
 }

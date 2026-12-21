@@ -5,5 +5,5 @@
         path="call_recordings/" />
     <cache-path
         name="shared_temp"
-        path="." />
+        path="shared_temp/" />
 </paths>

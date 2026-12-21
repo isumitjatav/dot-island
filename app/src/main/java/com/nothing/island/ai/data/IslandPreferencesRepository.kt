@@ -84,6 +84,7 @@ data class IslandPreferences(
     val appTheme: AppThemeMode = AppThemeMode.NOTHING_DARK,
     val pillTheme: PillThemeMode = PillThemeMode.PITCH_BLACK,
     val syncPillAccentWithAppTheme: Boolean = false,
+    val secureScreenEnabled: Boolean = false,
 )
 
 /** Context extension for single-instance Preferences DataStore */
@@ -202,6 +203,7 @@ class IslandPreferencesRepository internal constructor(
         val APP_THEME = stringPreferencesKey("app_theme")
         val PILL_THEME = stringPreferencesKey("pill_theme")
         val SYNC_PILL_ACCENT_WITH_APP_THEME = booleanPreferencesKey("sync_pill_accent_with_app_theme")
+        val SECURE_SCREEN_ENABLED = booleanPreferencesKey("secure_screen_enabled")
     }
 
     object NotificationPreferencesKeys {
@@ -554,6 +556,8 @@ class IslandPreferencesRepository internal constructor(
             pillTheme = PillThemeMode.fromId(preferences[PreferencesKeys.PILL_THEME]),
             syncPillAccentWithAppTheme = preferences[PreferencesKeys.SYNC_PILL_ACCENT_WITH_APP_THEME]
                 ?: HARDWARE_DEFAULTS.syncPillAccentWithAppTheme,
+            secureScreenEnabled = preferences[PreferencesKeys.SECURE_SCREEN_ENABLED]
+                ?: HARDWARE_DEFAULTS.secureScreenEnabled,
         )
     }
 
@@ -620,6 +624,17 @@ class IslandPreferencesRepository internal constructor(
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to persist allowPriorityMessagesInGames preference", e)
+        }
+    }
+
+    suspend fun updateSecureScreenEnabled(enabled: Boolean) {
+        _livePreferences.value = _livePreferences.value.copy(secureScreenEnabled = enabled)
+        try {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.SECURE_SCREEN_ENABLED] = enabled
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to persist secureScreenEnabled preference", e)
         }
     }
 

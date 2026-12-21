@@ -76,15 +76,20 @@ fun NotificationCompactView(
     var totalDrag by remember { mutableFloatStateOf(0f) }
     val swipeThresholdPx = 40f
 
+    val combinedProgressText = "${event.title} ${event.text}"
+    val isInstalling = combinedProgressText.contains("install", ignoreCase = true) &&
+        !combinedProgressText.contains("installed", ignoreCase = true)
     val rightWingText = if (event.hasProgress && event.progressState == DownloadProgressState.DOWNLOADING && event.maxProgress > 0) {
         val pct = ((event.progress.toFloat() / event.maxProgress.toFloat()) * 100).toInt().coerceIn(0, 100)
         "$pct%"
     } else if (event.hasProgress && event.progressState == DownloadProgressState.INDETERMINATE) {
-        "..."
+        if (isInstalling) "INSTALL" else "..."
     } else if (event.hasProgress && event.progressState == DownloadProgressState.PAUSED) {
         "PAUSED"
     } else if (event.hasProgress && event.progressState == DownloadProgressState.COMPLETED) {
         "DONE"
+    } else if (event.hasProgress && event.progressState == DownloadProgressState.FAILED) {
+        "FAILED"
     } else {
         event.title.ifBlank { event.packageName.substringAfterLast('.') }
     }

@@ -155,6 +155,9 @@ class MainActivity : ComponentActivity() {
             val context = LocalContext.current
             val preferencesRepo = remember { IslandPreferencesRepository.getInstance(context) }
             val preferences by preferencesRepo.livePreferences.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(preferences.secureScreenEnabled) {
+                window.applySecureScreenFlag(preferences.secureScreenEnabled)
+            }
             val coroutineScope = rememberCoroutineScope()
             val signatureTheme = remember(preferences.presetName) {
                 IslandSignatureTheme.resolve(preferences.presetName)
@@ -523,5 +526,13 @@ class MainActivity : ComponentActivity() {
                 .isNotificationListenerEnabled(this)
         hasAccessibilityPermissionState.value = OverlayPermissionManager.isAccessibilityServiceEnabled(this)
         isIgnoringBatteryOptimizationsState.value = OverlayPermissionManager.isIgnoringBatteryOptimizations(this)
+    }
+}
+
+internal fun android.view.Window.applySecureScreenFlag(enabled: Boolean) {
+    if (enabled) {
+        addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    } else {
+        clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
     }
 }

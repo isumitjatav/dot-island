@@ -29,6 +29,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
+import java.util.Properties
+import java.util.UUID
 
 data class CallRecordingSource(
     val audioSource: Int,
@@ -157,6 +159,7 @@ object CallRecordingManager {
     private const val TAG = "CallRecordingManager"
     private const val RELATIVE_RECORDINGS_DIR = "DotIslandRecordings"
     private const val PRIVATE_DIR_NAME = "call_recordings"
+    private const val META_INDEX_FILENAME = "call_recordings_meta.properties"
     private const val FILENAME_PREFIX = "DotIslandCall"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -365,9 +368,19 @@ object CallRecordingManager {
             contentUriString = uri?.toString(),
             filePath = file?.absolutePath,
         )
+        if (file != null) {
+            savePrivateMetadata(
+                context = appContext,
+                fileName = file.name,
+                callerName = activeCallerName,
+                phoneNumber = activePhoneNumber,
+                createdAtMs = recordingStartedAtMs,
+                durationMs = durationMs,
+            )
+        }
         _state.value = CallRecordingSourceSelector.transitionStopped(_state.value, savedClip = clip)
         refreshRecordings(appContext)
-        Log.i(TAG, "Silent call recording saved: ${clip.displayName} (${fileSize}B, ${durationMs}ms)")
+        Log.i(TAG, "Silent call recording saved privately: ${clip.displayName} (${fileSize}B, ${durationMs}ms)")
         return clip
     }
 
@@ -432,21 +445,23 @@ object CallRecordingManager {
             }
         }
 
-        // 2. App-private fallback directory
+        // 2. App-private recordings directory (default for all new clips)
+        val privateMeta = loadPrivateMetadataMap(context)
         val privateDir = File(context.filesDir, PRIVATE_DIR_NAME)
         if (privateDir.exists() && privateDir.isDirectory) {
             privateDir.listFiles()
                 ?.filter { it.isFile && it.name.endsWith(".m4a") && it.length() > 0L && it.name !in seenNames }
                 ?.forEach { file ->
+                    val stored = privateMeta[file.name]
                     val parsed = parseRecordingMetadata(file.name)
                     results.add(
                         CallRecordingClip(
                             id = file.absolutePath,
                             displayName = file.name,
-                            callerName = parsed.callerName,
-                            phoneNumber = parsed.phoneNumber,
-                            durationMs = 0L,
-                            createdAtMs = parsed.timestampMs ?: file.lastModified(),
+                            callerName = stored?.callerName ?: parsed.callerName,
+                            phoneNumber = stored?.phoneNumber ?: parsed.phoneNumber,
+                            durationMs = stored?.durationMs ?: 0L,
+                            createdAtMs = stored?.createdAtMs ?: parsed.timestampMs ?: file.lastModified(),
                             fileSizeBytes = file.length(),
                             filePath = file.absolutePath,
                         ),
@@ -528,7 +543,11 @@ object CallRecordingManager {
             }.getOrDefault(false)
         }
         if (!clip.filePath.isNullOrBlank()) {
-            val fileDeleted = runCatching { File(clip.filePath).delete() }.getOrDefault(false)
+            val f = File(clip.filePath)
+            val fileDeleted = runCatching { f.delete() }.getOrDefault(false)
+            if (fileDeleted) {
+                removePrivateMetadata(context, f.name)
+            }
             deleted = deleted || fileDeleted
         }
         if (deleted) {
@@ -601,26 +620,6 @@ object CallRecordingManager {
     )
 
     private fun prepareOutputTarget(context: Context, fileName: String): OutputTarget? {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            runCatching {
-                val values = ContentValues().apply {
-                    put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
-                    put(MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
-                    put(
-                        MediaStore.Audio.Media.RELATIVE_PATH,
-                        "${Environment.DIRECTORY_MUSIC}/$RELATIVE_RECORDINGS_DIR",
-                    )
-                    put(MediaStore.Audio.Media.IS_PENDING, 1)
-                }
-                val uri = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
-                val pfd = uri?.let { context.contentResolver.openFileDescriptor(it, "w") }
-                if (uri != null && pfd != null) {
-                    return OutputTarget(mediaStoreUri = uri, pfd = pfd)
-                }
-                uri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
-            }
-        }
-
         val dir = File(context.filesDir, PRIVATE_DIR_NAME).apply { mkdirs() }
         val file = File(dir, fileName)
         return OutputTarget(privateFile = file)
@@ -664,22 +663,22 @@ object CallRecordingManager {
         }.getOrDefault(0L)
     }
 
-    private fun sanitizeToken(raw: String, fallback: String): String {
-        val cleaned = raw.trim().replace(Regex("[^A-Za-z0-9+]"), "-").trim('-').take(28)
-        return cleaned.ifBlank { fallback }
-    }
-
-    internal fun buildRecordingFileName(timestampMs: Long, callerName: String, phoneNumber: String): String {
-        val safeCaller = sanitizeToken(callerName, "Unknown")
-        val cleanPhoneInput = phoneNumber.filter { it.isDigit() || it == '+' || it == '-' }
-        val safePhone = sanitizeToken(cleanPhoneInput, "Private")
-        return "${FILENAME_PREFIX}__${timestampMs}__${safeCaller}__${safePhone}.m4a"
+    internal fun buildRecordingFileName(
+        timestampMs: Long,
+        @Suppress("UNUSED_PARAMETER") callerName: String = "",
+        @Suppress("UNUSED_PARAMETER") phoneNumber: String = "",
+        uniqueId: String = UUID.randomUUID().toString().replace("-", "").take(12),
+    ): String {
+        val safeId = uniqueId.filter { it.isLetterOrDigit() }.ifBlank { "clip" }.take(16)
+        return "${FILENAME_PREFIX}__${timestampMs}__${safeId}.m4a"
     }
 
     internal data class ParsedRecordingMeta(
         val timestampMs: Long?,
         val callerName: String,
         val phoneNumber: String,
+        val durationMs: Long = 0L,
+        val createdAtMs: Long? = timestampMs,
     )
 
     internal fun parseRecordingMetadata(displayName: String): ParsedRecordingMeta {
@@ -691,6 +690,89 @@ object CallRecordingManager {
             val phone = if (parts[3] == "Private") "" else parts[3]
             return ParsedRecordingMeta(ts, caller, phone)
         }
+        if (parts.size >= 3 && parts[0] == FILENAME_PREFIX) {
+            val ts = parts[1].toLongOrNull()
+            return ParsedRecordingMeta(ts, "Private Call", "")
+        }
         return ParsedRecordingMeta(null, stem, "")
+    }
+
+    private fun metadataFile(context: Context): File {
+        val dir = File(context.filesDir, PRIVATE_DIR_NAME).apply { mkdirs() }
+        return File(dir, META_INDEX_FILENAME)
+    }
+
+    @Synchronized
+    internal fun savePrivateMetadata(
+        context: Context,
+        fileName: String,
+        callerName: String,
+        phoneNumber: String,
+        createdAtMs: Long,
+        durationMs: Long,
+    ) {
+        runCatching {
+            val metaFile = metadataFile(context)
+            val props = Properties()
+            if (metaFile.exists()) {
+                metaFile.inputStream().use { props.load(it) }
+            }
+            props.setProperty("$fileName.caller", callerName)
+            props.setProperty("$fileName.phone", phoneNumber)
+            props.setProperty("$fileName.ts", createdAtMs.toString())
+            props.setProperty("$fileName.dur", durationMs.toString())
+            metaFile.outputStream().use { props.store(it, null) }
+        }
+    }
+
+    @Synchronized
+    internal fun removePrivateMetadata(context: Context, fileName: String) {
+        runCatching {
+            val metaFile = metadataFile(context)
+            if (!metaFile.exists()) return
+            val props = Properties()
+            metaFile.inputStream().use { props.load(it) }
+            var changed = false
+            listOf("caller", "phone", "ts", "dur").forEach { suffix ->
+                if (props.remove("$fileName.$suffix") != null) changed = true
+            }
+            if (changed) {
+                metaFile.outputStream().use { props.store(it, null) }
+            }
+        }
+    }
+
+    @Synchronized
+    internal fun loadPrivateMetadataMap(context: Context): Map<String, ParsedRecordingMeta> {
+        return runCatching {
+            val metaFile = metadataFile(context)
+            if (!metaFile.exists()) return emptyMap()
+            val props = Properties()
+            metaFile.inputStream().use { props.load(it) }
+            val fileNames = props.stringPropertyNames()
+                .mapNotNull { key ->
+                    val dotIdx = key.lastIndexOf('.')
+                    if (dotIdx > 0) key.substring(0, dotIdx) else null
+                }
+                .toSet()
+            buildMap {
+                for (name in fileNames) {
+                    val ts = props.getProperty("$name.ts")?.toLongOrNull()?.takeIf { it > 0L }
+                    val dur = props.getProperty("$name.dur")?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                    val caller = props.getProperty("$name.caller")?.takeIf { it.isNotBlank() } ?: "Private Call"
+                    val phone = props.getProperty("$name.phone").orEmpty()
+                    put(
+                        name,
+                        ParsedRecordingMeta(
+                            timestampMs = ts,
+                            callerName = caller,
+                            phoneNumber = phone,
+                            durationMs = dur,
+                            createdAtMs = ts,
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyMap())
     }
 }

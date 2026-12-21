@@ -81,6 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.nothing.island.ai.applySecureScreenFlag
 import com.nothing.island.ai.ui.components.dtmfToneForChar
 import com.nothing.island.ai.ui.theme.NothingDivider
 import com.nothing.island.ai.ui.theme.NothingElevatedSurface
@@ -117,6 +118,14 @@ class ActiveCallActivity : ComponentActivity() {
         )
 
         setContent {
+            val activity = this
+            val context = LocalContext.current
+            val prefs by remember {
+                com.nothing.island.ai.data.IslandPreferencesRepository.getInstance(context).livePreferences
+            }.collectAsState()
+            LaunchedEffect(prefs.secureScreenEnabled) {
+                activity.window.applySecureScreenFlag(prefs.secureScreenEnabled)
+            }
             ActiveCallContent(onDismiss = { finish() })
         }
     }

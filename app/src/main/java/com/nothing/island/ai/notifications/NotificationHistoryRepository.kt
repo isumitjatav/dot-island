@@ -354,10 +354,19 @@ class NotificationHistoryRepositoryImpl(
         synchronized(lock) {
             val existing = entries[key]
             if (existing != null) {
+                val clearedProgressState = when (existing.progressState) {
+                    DownloadProgressState.DOWNLOADING,
+                    DownloadProgressState.INDETERMINATE -> DownloadProgressState.NONE
+                    else -> existing.progressState
+                }
+                val keepProgressFields = clearedProgressState != DownloadProgressState.NONE
                 val updated = existing.copy(
                     isSystemActive = false,
                     lastRemovalPostTime = removalPostTime,
-                    lastRemovalSequence = removalSequence
+                    lastRemovalSequence = removalSequence,
+                    isIndeterminate = if (keepProgressFields) existing.isIndeterminate else false,
+                    hasProgress = if (keepProgressFields) existing.hasProgress else false,
+                    progressState = clearedProgressState,
                 )
                 entries[key] = updated
                 _history.value = entries.values.toList()

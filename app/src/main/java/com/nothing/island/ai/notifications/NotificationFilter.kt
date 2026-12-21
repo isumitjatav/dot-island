@@ -101,6 +101,52 @@ class NotificationFilter(
             "battery saver is on",
             "battery saver turned on",
         )
+
+        /**
+         * Resolves consistent download/install progress state from notification extras and text.
+         * Handles determinate downloading, indeterminate installing transitions, and completion even
+         * when Android clears progress extras on final "Installed" / "Complete" updates.
+         */
+        internal fun resolveProgressMetadata(
+            hasProgressExtra: Boolean,
+            hasMaxExtra: Boolean,
+            hasIndeterminateExtra: Boolean,
+            category: String?,
+            progress: Int,
+            maxProgress: Int,
+            isIndeterminate: Boolean,
+            title: String,
+            text: String,
+        ): Pair<Boolean, DownloadProgressState> {
+            val rawHasProgress = hasProgressExtra ||
+                hasMaxExtra ||
+                hasIndeterminateExtra ||
+                category == Notification.CATEGORY_PROGRESS
+            if (!rawHasProgress) {
+                return false to DownloadProgressState.NONE
+            }
+
+            val combined = "$title $text"
+            val isFailed = text.contains("fail", ignoreCase = true) ||
+                text.contains("error", ignoreCase = true) ||
+                title.contains("fail", ignoreCase = true)
+            val isPaused = text.contains("pause", ignoreCase = true)
+            val isCompletedText = combined.contains("installed", ignoreCase = true) ||
+                combined.contains("complete", ignoreCase = true) ||
+                combined.contains("finished", ignoreCase = true)
+            val isInstallingText = !isCompletedText &&
+                (combined.contains("installing", ignoreCase = true) ||
+                    combined.contains("verifying", ignoreCase = true))
+
+            return when {
+                isFailed -> true to DownloadProgressState.FAILED
+                isPaused -> true to DownloadProgressState.PAUSED
+                isIndeterminate || isInstallingText -> true to DownloadProgressState.INDETERMINATE
+                isCompletedText || (maxProgress > 0 && progress >= maxProgress) -> true to DownloadProgressState.COMPLETED
+                maxProgress > 0 -> true to DownloadProgressState.DOWNLOADING
+                else -> false to DownloadProgressState.NONE
+            }
+        }
     }
 
     // Active child notification keys indexed by group key
@@ -398,23 +444,21 @@ class NotificationFilter(
                 notification.category == Notification.CATEGORY_TRANSPORT
 
         // Extract download / progress metadata
-        val hasProgress = extras?.containsKey(Notification.EXTRA_PROGRESS) == true ||
-                extras?.containsKey(Notification.EXTRA_PROGRESS_MAX) == true ||
-                notification.category == Notification.CATEGORY_PROGRESS
-
         val progress = extras?.getInt(Notification.EXTRA_PROGRESS, 0) ?: 0
         val maxProgress = extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0
         val isIndeterminate = extras?.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false) ?: false
 
-        val progressState = when {
-            !hasProgress -> DownloadProgressState.NONE
-            isIndeterminate -> DownloadProgressState.INDETERMINATE
-            maxProgress > 0 && progress >= maxProgress -> DownloadProgressState.COMPLETED
-            text.contains("fail", ignoreCase = true) || text.contains("error", ignoreCase = true) -> DownloadProgressState.FAILED
-            text.contains("pause", ignoreCase = true) -> DownloadProgressState.PAUSED
-            maxProgress > 0 -> DownloadProgressState.DOWNLOADING
-            else -> DownloadProgressState.NONE
-        }
+        val (hasProgress, progressState) = resolveProgressMetadata(
+            hasProgressExtra = extras?.containsKey(Notification.EXTRA_PROGRESS) == true,
+            hasMaxExtra = extras?.containsKey(Notification.EXTRA_PROGRESS_MAX) == true,
+            hasIndeterminateExtra = extras?.containsKey(Notification.EXTRA_PROGRESS_INDETERMINATE) == true,
+            category = notification.category,
+            progress = progress,
+            maxProgress = maxProgress,
+            isIndeterminate = isIndeterminate,
+            title = title,
+            text = text,
+        )
 
         val channelId = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             notification.channelId

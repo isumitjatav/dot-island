@@ -605,6 +605,19 @@ fun SettingsScreen(
                         }
                     }
                 )
+
+                // Screen Capture Protection (Opt-In FLAG_SECURE)
+                SettingToggleRow(
+                    title = "Screen Capture Protection",
+                    subtitle = "Blocks screenshots, screen recording, and Recents thumbnails in app & active call screens.",
+                    checked = prefs.secureScreenEnabled,
+                    onCheckedChange = { isChecked ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        coroutineScope.launch {
+                            preferencesRepository.updateSecureScreenEnabled(isChecked)
+                        }
+                    }
+                )
             }
         }
 
