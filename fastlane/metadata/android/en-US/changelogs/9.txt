@@ -1,0 +1,4 @@
+- 5 App Themes + 5 Pill Themes (Nothing Glyph, Frosted Glass, Dot Matrix, Matte Ceramic, Pitch Black) with optional accent sync
+- Unified Phone tab (Recents grouping, searchable Contacts with caller photos, T9 Keypad) and private opt-in call recording
+- Nothing OS Game Mode integration (`nt_game_mode_gaming`) with call & priority alert breakthrough
+- Security hardening, opt-in Screen Capture Protection (`FLAG_SECURE`), and Download/Install progress pill lifecycle fix
