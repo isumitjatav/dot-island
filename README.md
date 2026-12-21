@@ -109,4 +109,4 @@ adb shell pm grant com.nothing.island.ai android.permission.WRITE_SECURE_SETTING
 
 ## Privacy & Open Source
 
-Dot Island collects and transmits **zero user data**. Read the full [Privacy Policy](https://isumitjatav.github.io/dot-island/privacy.html) or browse the [Live Showcase Site](https://isumitjatav.github.io/dot-island/).
+Built by [Sumit Jatav](https://github.com/isumitjatav). Dot Island collects and transmits **zero user data**. Read the full [Privacy Policy](https://isumitjatav.github.io/dot-island/privacy.html) or browse the [Live Showcase Site](https://isumitjatav.github.io/dot-island/).
