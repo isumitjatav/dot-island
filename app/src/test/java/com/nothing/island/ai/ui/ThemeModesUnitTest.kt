@@ -27,6 +27,7 @@ class ThemeModesUnitTest {
         assertEquals(PillThemeMode.FROSTED_GLASS, PillThemeMode.fromId("frosted_glass"))
         assertEquals(PillThemeMode.DOT_MATRIX, PillThemeMode.fromId("dot_matrix"))
         assertEquals(PillThemeMode.MATTE_CERAMIC, PillThemeMode.fromId("matte_ceramic"))
+        assertEquals(PillThemeMode.WINTER_FROST, PillThemeMode.fromId("winter_frost"))
 
         // Legacy stored Pill Theme IDs migrate seamlessly
         assertEquals(PillThemeMode.NOTHING_GLYPH, PillThemeMode.fromId("BORDER_ACCENT"))
@@ -98,5 +99,45 @@ class ThemeModesUnitTest {
         assertEquals(Color(0xFFF2F2F4), ceramic.backgroundColor)
         assertEquals(Color(0xFF111113), ceramic.textPrimary)
         assertEquals(Color(0x1A000000), ceramic.borderColor)
+
+        // 6. WINTER_FROST: glacial #070B12 with icy frost rim
+        val winterFrost = PillThemeResolver.resolve(
+            pillTheme = PillThemeMode.WINTER_FROST,
+            appTheme = AppThemeMode.NOTHING_DARK,
+            syncPillAccentWithAppTheme = false,
+            customAccentHex = 0xFFD71920L,
+        )
+        assertTrue(winterFrost.hasFrostRim)
+        assertEquals(Color(0xFF070B12), winterFrost.backgroundColor)
+        assertEquals(Color(0xCCDFEEFF), winterFrost.topBorderColor)
+        assertEquals(Color(0x387DD3FC), winterFrost.bottomBorderColor)
+    }
+
+    @Test
+    fun holidaySnowflakePlacementRespectsBoundsAndClearsCenterCameraCutout() {
+        val specs = com.nothing.island.ai.ui.components.buildSnowflakeSpecs(14)
+        assertEquals(14, specs.size)
+
+        val width = 400f
+        val height = 72f
+        val centerCutoutWidth = 88f
+        specs.forEach { spec ->
+            val computed = com.nothing.island.ai.ui.components.computeSnowflakePosition(
+                spec = spec,
+                phase = 0.42f,
+                widthPx = width,
+                heightPx = height,
+                driftPx = 4f,
+                avoidCenterCutoutWidthPx = centerCutoutWidth,
+            )
+            if (computed.visible) {
+                assertTrue(computed.xPx in 1f..(width - 1f))
+                assertTrue(computed.yPx in 0f..height)
+                assertTrue(
+                    "Visible pill flake must clear central camera cutout",
+                    kotlin.math.abs(computed.xPx - width * 0.5f) >= centerCutoutWidth * 0.5f,
+                )
+            }
+        }
     }
 }

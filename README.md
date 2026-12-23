@@ -3,14 +3,14 @@
 **Floating capsule, live call controls, and pixel companions for Android. 100% offline, zero internet permissions.**
 
 [![Live Website](https://img.shields.io/badge/Live_Site-GitHub_Pages-d71921?style=for-the-badge)](https://isumitjatav.github.io/dot-island/)
-[![Download Latest APK](https://img.shields.io/badge/Download-v1.4.1_APK-111111?style=for-the-badge&logo=android)](https://github.com/isumitjatav/dot-island/releases/latest)
+[![Download Latest APK](https://img.shields.io/badge/Download-v1.4.2_APK-111111?style=for-the-badge&logo=android)](https://github.com/isumitjatav/dot-island/releases/latest)
 [![Obtainium](https://img.shields.io/badge/Track_Updates-Obtainium-111111?style=for-the-badge)](https://obtainium.imranr.dev/)
 [![Privacy](https://img.shields.io/badge/Privacy-100%25_Offline_%2F_No_INTERNET-00c853?style=for-the-badge)](https://isumitjatav.github.io/dot-island/privacy.html)
 [![License: MIT](https://img.shields.io/badge/License-MIT-262629?style=for-the-badge)](LICENSE)
 
-Dot Island turns the camera cutout on Android 10+ devices into a compact overlay pill for active calls, media playback, charging status, Bluetooth peripherals, and pixel companions. Everything runs locally on-device with no network permissions (`android.permission.INTERNET` is absent from the release manifest).
+Dot Island turns the camera cutout on Android 10+ devices into a compact overlay pill for active calls, media playback, turn-by-turn navigation, timers, charging status, Bluetooth peripherals, and pixel companions. Everything runs locally on-device with no network permissions (`android.permission.INTERNET` is absent from the release manifest).
 
-→ **[Explore the Interactive Live Site](https://isumitjatav.github.io/dot-island/)** · **[Download DotIsland-v1.4.1.apk](https://github.com/isumitjatav/dot-island/releases/latest)** · **Auto-Update via [Obtainium](https://obtainium.imranr.dev/)** (`https://github.com/isumitjatav/dot-island`)
+→ **[Explore the Interactive Live Site](https://isumitjatav.github.io/dot-island/)** · **[Download DotIsland-v1.4.2.apk](https://github.com/isumitjatav/dot-island/releases/latest)** · **Auto-Update via [Obtainium](https://obtainium.imranr.dev/)** (`https://github.com/isumitjatav/dot-island`)
 
 ---
 
@@ -47,12 +47,15 @@ Dot Island turns the camera cutout on Android 10+ devices into a compact overlay
 
 ## Key Features
 
-- **Independent App & Pill Themes (`Style`)**  
-  Customize the companion app and the floating pill separately. Pick from 5 App Themes (**Nothing Dark**, **Nothing Light**, **Glass Slate**, **Midnight Cyber**, **Warm Titanium**) and 5 Pill Themes (**Pitch Black**, **Nothing Glyph**, **Frosted Glass**, **Dot Matrix**, **Matte Ceramic**), with an optional toggle to sync the pill accent with your app theme.
+- **Independent App & Pill Themes (`Style`) + Optional Christmas Mode**  
+  Customize the companion app and floating pill separately across 5 App Themes (**Nothing Dark**, **Nothing Light**, **Glass Slate**, **Midnight Cyber**, **Warm Titanium**) and Pill Themes (**Pitch Black**, **Nothing Glyph**, **Frosted Glass**, **Dot Matrix**, **Matte Ceramic**, plus seasonal **Winter Frost**). Toggle **Pill accent sync**, **Snowfall Overlay**, or the **Christmas Santa Hat** for companions whenever you want.
+
+- **Offline Live Activities (Navigation, Timers & Active Torch)**  
+  Ongoing Google Maps turn-by-turn directions, Clock timers, and stopwatches surface right in the compact pill with vector direction arrows, distance/ETA readouts, or a live `MM:SS` chronometer without opening extra popup cards. An active **TORCH** badge stays visible while the flashlight is on for a one-tap shutoff, and **Charge Limit Alert** (`Off`, `80%`, `90%`, `100%`) pulses once when charging reaches your target.
 
 - **Unified Phone Tab (`Recents`, `Contacts`, `Keypad`)**  
-  Full default-dialer tab built directly into the app:
-  - **Recents:** `All` / `Missed` filters, consecutive duplicate call grouping (`Name (2)`), relative timestamps, tap-to-call, and quick Contact Details access.
+  Full dialer tab built directly into the app:
+  - **Recents:** `All` / `Missed` filters, a one-tap **Favorites** strip for starred contacts, consecutive duplicate call grouping (`Name (2)`), relative timestamps, tap-to-call, and quick Contact Details access.
   - **Contacts:** Searchable A–Z list with caller photos, star/favorite toggle, and full in-app contact creation, editing, photo updates, and deletion.
   - **Keypad:** Circular dial pad with T9 / prefix matching against saved contacts and recent calls, plus long-press `0` for `+`.
 
@@ -69,16 +72,16 @@ Dot Island turns the camera cutout on Android 10+ devices into a compact overlay
   Reads hardware `DisplayCutout` insets with one-tap **Punch-Hole** (`124dp × 36dp`) and **Waterdrop / Teardrop** (`156dp × 40dp`, flush `y = 0dp` top anchor) presets, plus X/Y offset, size, corner radius, and independent expanded U-notch sliders in **Studios → Geometry Calibration**.
 
 - **Music Visualizer, Charging Telemetry & Pixel Companions**  
-  Syncs with Android `MediaSession` for live audio bars, scrubbing, output device badges, and swipe-to-resume, plus charging wattage/voltage/temperature cards. Choose **Matrix Dot Cat** (default) or 11 Chibi Anime companions (**Kitsune Shrine Spirit**, **Neko Café Chibi**, **Cyber Netrunner Chibi**, **Mecha Pilot Chibi**, **Magical Star Girl**, **Samurai Ronin Chibi**, **Shinobi Shadow Chibi**, **Alchemist Witch Chibi**, **Oni Horned Chibi**, **Space Astronaut Chibi**, **Lo-Fi Study Chibi**) drawn in Compose `Canvas` with `- -` blink, `^ ^` music, `> <` charging, and `!` call reactions.
+  Syncs with Android `MediaSession` for live audio bars, scrubbing, Repeat-One loop progress resets, output device badges, and swipe-to-resume, plus charging wattage/voltage/temperature cards. Choose **Matrix Dot Cat** (default) or 11 Chibi Anime companions (**Kitsune Shrine Spirit**, **Neko Café Chibi**, **Cyber Netrunner Chibi**, **Mecha Pilot Chibi**, **Magical Star Girl**, **Samurai Ronin Chibi**, **Shinobi Shadow Chibi**, **Alchemist Witch Chibi**, **Oni Horned Chibi**, **Space Astronaut Chibi**, **Lo-Fi Study Chibi**) drawn in Compose `Canvas`. On the Home screen they patrol along the bottom rim of the pill (or stay perched via toggle); inside foreground apps they stay quietly asleep.
 
-- **Strictly Offline Privacy**  
-  Notifications, media metadata, call states, recordings, Bluetooth readouts, and preferences stay on-device in memory, Jetpack DataStore, and local app storage. There are no analytics SDKs, no cloud sync, and **no `android.permission.INTERNET`**.
+- **Local Backup & Strictly Offline Privacy**  
+  Notifications, media metadata, call states, recordings, Bluetooth readouts, and preferences stay on-device in memory, Jetpack DataStore, and local app storage. Export or import your calibration, themes, companion setup, and toggles anytime via local JSON backup under **Settings → Backup & Restore**. There are no analytics SDKs, no cloud sync, and **no `android.permission.INTERNET`**.
 
 ---
 
 ## 3-Step Installation & Setup
 
-1. **Download Signed APK (or Track in Obtainium):** Grab `DotIsland-v1.4.1.apk` from the **[Latest GitHub Release](https://github.com/isumitjatav/dot-island/releases/latest)**, or paste `https://github.com/isumitjatav/dot-island` into **[Obtainium](https://obtainium.imranr.dev/)** for automatic release tracking.
+1. **Download Signed APK (or Track in Obtainium):** Grab `DotIsland-v1.4.2.apk` from the **[Latest GitHub Release](https://github.com/isumitjatav/dot-island/releases/latest)**, or paste `https://github.com/isumitjatav/dot-island` into **[Obtainium](https://obtainium.imranr.dev/)** for automatic release tracking.
 2. **Grant Core Permissions:** Allow installation from your browser, open **Dot Island**, and enable **Display over other apps** and **Notification access** *(on Android 13+, if restricted, open **App info → ⋮ → Allow restricted settings**; optional: Accessibility, Phone/Call Log, Contacts, or Microphone permissions for caller lookup, dialing, and call recording)*.
 3. **Calibrate & Start:** Use Home, **Settings**, or **Studios → Geometry Calibration** to pick **Punch-Hole** or **Waterdrop**, toggle **Expanded Card U-Notch** if needed, and tap **Start Dot Island**.
 
@@ -97,7 +100,7 @@ adb shell pm grant com.nothing.island.ai android.permission.WRITE_SECURE_SETTING
 ## Tech Stack & Verification
 
 - **Stack:** Kotlin, Jetpack Compose (`BOM 2024.12.01`), Material 3, AMOLED dot-matrix design tokens (`#000000` / `#111111` / `#FFFFFF` / `#D71921`), `minSdk 29` (Android 10+), `targetSdk 36`.
-- **Tests:** **469/469** JVM unit tests passing across **50** suites (`.\gradlew.bat testDebugUnitTest` / `./gradlew testDebugUnitTest`) + signed release build (`.\gradlew.bat assembleRelease`).
+- **Tests:** **480/480** JVM unit tests passing across **52** suites (`.\gradlew.bat testDebugUnitTest` / `./gradlew testDebugUnitTest`) + signed release build (`.\gradlew.bat assembleRelease`).
 - **Verify Zero-Internet Manifest:**
   ```powershell
   apkanalyzer manifest permissions app\build\outputs\apk\release\app-release.apk

@@ -484,9 +484,17 @@ class IslandStateRepository(
                 statusText = "BEDTIME"
             )
             is IslandEvent.BatteryThresholdWarning -> PresentationDetails(
-                title = if (event.isCritical) "CRITICAL BATTERY" else "LOW BATTERY",
-                subtitle = "${event.batteryLevel}% REMAINING",
-                statusText = if (event.isCritical) "CONNECT CHARGER" else "BATTERY SAVER"
+                title = when {
+                    event.isChargeTargetReached -> "CHARGE TARGET"
+                    event.isCritical -> "CRITICAL BATTERY"
+                    else -> "LOW BATTERY"
+                },
+                subtitle = if (event.isChargeTargetReached) "${event.batteryLevel}% READY" else "${event.batteryLevel}% REMAINING",
+                statusText = when {
+                    event.isChargeTargetReached -> "UNPLUG CHARGER"
+                    event.isCritical -> "CONNECT CHARGER"
+                    else -> "BATTERY SAVER"
+                }
             )
             else -> PresentationDetails(
                 title = "NOTHING ISLAND",

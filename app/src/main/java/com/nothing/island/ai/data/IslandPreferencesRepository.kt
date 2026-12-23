@@ -69,6 +69,7 @@ data class IslandPreferences(
     val accentColorHex: Long = 0xFFD71920L, // NothingPrimaryAccent (NothingRed)
     val mascotEnabled: Boolean = false,
     val mascotSpriteName: String = ChibiVariant.MATRIX_DOT_CAT.name,
+    val mascotPatrolEnabled: Boolean = true,
     val pillBackgroundColorHex: Long = 0xFF000000L,
     val isCameraCutoutEnabled: Boolean = false,
     val autoHideInGames: Boolean = true,
@@ -85,6 +86,8 @@ data class IslandPreferences(
     val pillTheme: PillThemeMode = PillThemeMode.PITCH_BLACK,
     val syncPillAccentWithAppTheme: Boolean = false,
     val secureScreenEnabled: Boolean = false,
+    val holidaySnowfallEnabled: Boolean = false,
+    val holidaySantaHatEnabled: Boolean = false,
 )
 
 /** Context extension for single-instance Preferences DataStore */
@@ -177,6 +180,7 @@ class IslandPreferencesRepository internal constructor(
         val ACCENT_COLOR_HEX = longPreferencesKey("accent_color_hex")
         val MASCOT_ENABLED = booleanPreferencesKey("mascot_enabled")
         val MASCOT_SPRITE_NAME = stringPreferencesKey("mascot_sprite_name")
+        val MASCOT_PATROL_ENABLED = booleanPreferencesKey("mascot_patrol_enabled")
         val PILL_BACKGROUND_COLOR_HEX = longPreferencesKey("pill_background_color_hex")
         val ANIM_PHYSICS_MODE = stringPreferencesKey("anim_physics_mode")
         val ANIM_BORDER_GLOW = booleanPreferencesKey("anim_border_glow")
@@ -204,6 +208,8 @@ class IslandPreferencesRepository internal constructor(
         val PILL_THEME = stringPreferencesKey("pill_theme")
         val SYNC_PILL_ACCENT_WITH_APP_THEME = booleanPreferencesKey("sync_pill_accent_with_app_theme")
         val SECURE_SCREEN_ENABLED = booleanPreferencesKey("secure_screen_enabled")
+        val HOLIDAY_SNOWFALL_ENABLED = booleanPreferencesKey("holiday_snowfall_enabled")
+        val HOLIDAY_SANTA_HAT_ENABLED = booleanPreferencesKey("holiday_santa_hat_enabled")
     }
 
     object NotificationPreferencesKeys {
@@ -253,6 +259,7 @@ class IslandPreferencesRepository internal constructor(
         val BATTERY_REDUCED_MOTION = booleanPreferencesKey("battery_reduced_motion")
         val BATTERY_DISPLAY_DURATION_MS = longPreferencesKey("battery_display_duration_ms")
         val BATTERY_LOW_THRESHOLD = intPreferencesKey("battery_low_threshold")
+        val BATTERY_CHARGE_TARGET_ALERT = intPreferencesKey("battery_charge_target_alert")
         val BATTERY_TEMP_WARNING_ENABLED = booleanPreferencesKey("battery_temp_warning_enabled")
         val BATTERY_TEMP_WARNING_THRESHOLD_C = floatPreferencesKey("battery_temp_warning_threshold_c")
         val BATTERY_AUTO_EXPAND_ON_PLUGGED = booleanPreferencesKey("battery_auto_expand_on_plugged")
@@ -539,6 +546,8 @@ class IslandPreferencesRepository internal constructor(
             accentColorHex = preferences[PreferencesKeys.ACCENT_COLOR_HEX] ?: HARDWARE_DEFAULTS.accentColorHex,
             mascotEnabled = preferences[PreferencesKeys.MASCOT_ENABLED] ?: HARDWARE_DEFAULTS.mascotEnabled,
             mascotSpriteName = safeMascot,
+            mascotPatrolEnabled = preferences[PreferencesKeys.MASCOT_PATROL_ENABLED]
+                ?: HARDWARE_DEFAULTS.mascotPatrolEnabled,
             pillBackgroundColorHex = safePillBg,
             isCameraCutoutEnabled = preferences[PreferencesKeys.CAMERA_CUTOUT_ENABLED] ?: HARDWARE_DEFAULTS.isCameraCutoutEnabled,
             autoHideInGames = preferences[PreferencesKeys.AUTO_HIDE_IN_GAMES] ?: HARDWARE_DEFAULTS.autoHideInGames,
@@ -558,6 +567,10 @@ class IslandPreferencesRepository internal constructor(
                 ?: HARDWARE_DEFAULTS.syncPillAccentWithAppTheme,
             secureScreenEnabled = preferences[PreferencesKeys.SECURE_SCREEN_ENABLED]
                 ?: HARDWARE_DEFAULTS.secureScreenEnabled,
+            holidaySnowfallEnabled = preferences[PreferencesKeys.HOLIDAY_SNOWFALL_ENABLED]
+                ?: HARDWARE_DEFAULTS.holidaySnowfallEnabled,
+            holidaySantaHatEnabled = preferences[PreferencesKeys.HOLIDAY_SANTA_HAT_ENABLED]
+                ?: HARDWARE_DEFAULTS.holidaySantaHatEnabled,
         )
     }
 
@@ -635,6 +648,28 @@ class IslandPreferencesRepository internal constructor(
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to persist secureScreenEnabled preference", e)
+        }
+    }
+
+    suspend fun updateHolidaySnowfallEnabled(enabled: Boolean) {
+        _livePreferences.value = _livePreferences.value.copy(holidaySnowfallEnabled = enabled)
+        try {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.HOLIDAY_SNOWFALL_ENABLED] = enabled
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to persist holidaySnowfallEnabled preference", e)
+        }
+    }
+
+    suspend fun updateHolidaySantaHatEnabled(enabled: Boolean) {
+        _livePreferences.value = _livePreferences.value.copy(holidaySantaHatEnabled = enabled)
+        try {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.HOLIDAY_SANTA_HAT_ENABLED] = enabled
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to persist holidaySantaHatEnabled preference", e)
         }
     }
 
@@ -723,6 +758,17 @@ class IslandPreferencesRepository internal constructor(
         }
     }
 
+    suspend fun updateMascotPatrolEnabled(enabled: Boolean) {
+        _livePreferences.value = _livePreferences.value.copy(mascotPatrolEnabled = enabled)
+        try {
+            dataStore.edit { prefs ->
+                prefs[PreferencesKeys.MASCOT_PATROL_ENABLED] = enabled
+            }
+        } catch (e: IOException) {
+            Log.e(TAG, "Failed to persist mascotPatrolEnabled preference", e)
+        }
+    }
+
     /**
      * Toggles whether expanded cards carve out a U-shaped notch around the camera punch hole.
      */
@@ -734,6 +780,60 @@ class IslandPreferencesRepository internal constructor(
             }
         } catch (e: IOException) {
             Log.e(TAG, "Failed to persist camera cutout preference", e)
+        }
+    }
+
+    /**
+     * Atomically restores preferences imported from a local SAF backup JSON file.
+     */
+    suspend fun applyBackup(payload: SettingsBackupPayload) {
+        val restored = payload.island
+        _livePreferences.value = restored
+        val updatedBattery = _liveBatteryPreferences.value.copy(
+            chargeTargetAlertPercent = payload.chargeTargetAlertPercent,
+            lowBatteryThreshold = payload.lowBatteryThreshold,
+        )
+        _liveBatteryPreferences.value = updatedBattery
+        try {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.COMPACT_WIDTH_DP] = restored.compactWidthDp
+                preferences[PreferencesKeys.COMPACT_HEIGHT_DP] = restored.compactHeightDp
+                preferences[PreferencesKeys.EXPANDED_WIDTH_DP] = restored.expandedWidthDp
+                preferences[PreferencesKeys.EXPANDED_HEIGHT_DP] = restored.expandedHeightDp
+                preferences[PreferencesKeys.HORIZONTAL_OFFSET_DP] = restored.horizontalOffsetDp
+                preferences[PreferencesKeys.TOP_MARGIN_DP] = restored.topMarginDp
+                preferences[PreferencesKeys.EXPANDED_TOP_MARGIN_DP] = restored.expandedTopMarginDp
+                preferences[PreferencesKeys.CORNER_RADIUS_DP] = restored.cornerRadiusDp
+                preferences[PreferencesKeys.EXPANDED_OFFSET_X] = restored.expandedOffsetX
+                preferences[PreferencesKeys.EXPANDED_OFFSET_Y] = restored.expandedOffsetY
+                preferences[PreferencesKeys.EXPANDED_NOTCH_WIDTH] = restored.expandedNotchWidth
+                preferences[PreferencesKeys.EXPANDED_NOTCH_DEPTH] = restored.expandedNotchDepth
+                preferences[PreferencesKeys.CUTOUT_TYPE] = restored.cutoutType.name
+                preferences[PreferencesKeys.CAMERA_CUTOUT_ENABLED] = restored.isCameraCutoutEnabled
+                preferences[PreferencesKeys.HAS_MANUAL_CALIBRATION] = restored.hasManualCalibration
+                preferences[PreferencesKeys.IS_PULSING] = restored.isPulsing
+                preferences[PreferencesKeys.HAPTIC_FEEDBACK_ENABLED] = restored.hapticFeedbackEnabled
+                preferences[PreferencesKeys.REDUCED_MOTION_ENABLED] = restored.reducedMotionEnabled
+                preferences[PreferencesKeys.APP_THEME] = restored.appTheme.name
+                preferences[PreferencesKeys.PILL_THEME] = restored.pillTheme.name
+                preferences[PreferencesKeys.SYNC_PILL_ACCENT_WITH_APP_THEME] = restored.syncPillAccentWithAppTheme
+                preferences[PreferencesKeys.PRESET_NAME] = restored.presetName
+                preferences[PreferencesKeys.ACCENT_COLOR_HEX] = restored.accentColorHex
+                preferences[PreferencesKeys.PILL_BACKGROUND_COLOR_HEX] = restored.pillBackgroundColorHex
+                preferences[PreferencesKeys.MASCOT_ENABLED] = restored.mascotEnabled
+                preferences[PreferencesKeys.MASCOT_SPRITE_NAME] = restored.mascotSpriteName
+                preferences[PreferencesKeys.MASCOT_PATROL_ENABLED] = restored.mascotPatrolEnabled
+                preferences[PreferencesKeys.HOLIDAY_SNOWFALL_ENABLED] = restored.holidaySnowfallEnabled
+                preferences[PreferencesKeys.HOLIDAY_SANTA_HAT_ENABLED] = restored.holidaySantaHatEnabled
+                preferences[PreferencesKeys.AUTO_HIDE_IN_GAMES] = restored.autoHideInGames
+                preferences[PreferencesKeys.ALLOW_CALLS_IN_GAMES] = restored.allowCallsInGames
+                preferences[PreferencesKeys.ALLOW_PRIORITY_MESSAGES_IN_GAMES] = restored.allowPriorityMessagesInGames
+                preferences[PreferencesKeys.SECURE_SCREEN_ENABLED] = restored.secureScreenEnabled
+                preferences[BatteryPreferencesKeys.BATTERY_CHARGE_TARGET_ALERT] = payload.chargeTargetAlertPercent
+                preferences[BatteryPreferencesKeys.BATTERY_LOW_THRESHOLD] = payload.lowBatteryThreshold
+            }
+        } catch (e: IOException) {
+            Log.e(TAG, "Failed to apply settings backup to DataStore", e)
         }
     }
 
@@ -1323,6 +1423,7 @@ class IslandPreferencesRepository internal constructor(
             reducedMotion = preferences[BatteryPreferencesKeys.BATTERY_REDUCED_MOTION] ?: false,
             displayDurationMs = preferences[BatteryPreferencesKeys.BATTERY_DISPLAY_DURATION_MS] ?: 4500L,
             lowBatteryThreshold = preferences[BatteryPreferencesKeys.BATTERY_LOW_THRESHOLD] ?: 20,
+            chargeTargetAlertPercent = preferences[BatteryPreferencesKeys.BATTERY_CHARGE_TARGET_ALERT] ?: 0,
             temperatureWarningEnabled = preferences[BatteryPreferencesKeys.BATTERY_TEMP_WARNING_ENABLED] ?: true,
             temperatureWarningThresholdC = preferences[BatteryPreferencesKeys.BATTERY_TEMP_WARNING_THRESHOLD_C] ?: 45.0f,
             autoExpandOnPlugged = preferences[BatteryPreferencesKeys.BATTERY_AUTO_EXPAND_ON_PLUGGED] ?: true,
@@ -1354,6 +1455,7 @@ class IslandPreferencesRepository internal constructor(
                 p[BatteryPreferencesKeys.BATTERY_REDUCED_MOTION] = prefs.reducedMotion
                 p[BatteryPreferencesKeys.BATTERY_DISPLAY_DURATION_MS] = prefs.displayDurationMs
                 p[BatteryPreferencesKeys.BATTERY_LOW_THRESHOLD] = prefs.lowBatteryThreshold
+                p[BatteryPreferencesKeys.BATTERY_CHARGE_TARGET_ALERT] = prefs.chargeTargetAlertPercent
                 p[BatteryPreferencesKeys.BATTERY_TEMP_WARNING_ENABLED] = prefs.temperatureWarningEnabled
                 p[BatteryPreferencesKeys.BATTERY_TEMP_WARNING_THRESHOLD_C] = prefs.temperatureWarningThresholdC
                 p[BatteryPreferencesKeys.BATTERY_AUTO_EXPAND_ON_PLUGGED] = prefs.autoExpandOnPlugged

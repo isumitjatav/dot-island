@@ -68,10 +68,16 @@ fun MascotStudioScreen(
 
     var selected by remember(prefs.mascotSpriteName) { mutableStateOf(mascotByName(prefs.mascotSpriteName)) }
     var enabled by remember(prefs.mascotEnabled) { mutableStateOf(prefs.mascotEnabled) }
+    var patrolEnabled by remember(prefs.mascotPatrolEnabled) { mutableStateOf(prefs.mascotPatrolEnabled) }
     var previewState by remember { mutableStateOf(ChibiState.IDLE) }
 
     fun persist() {
         scope.launch { repository.updateMascot(enabled, selected.name) }
+    }
+
+    fun persistPatrol(value: Boolean) {
+        patrolEnabled = value
+        scope.launch { repository.updateMascotPatrolEnabled(value) }
     }
 
     Column(
@@ -149,6 +155,8 @@ fun MascotStudioScreen(
                         isCallRinging = previewState == ChibiState.CALL,
                         notificationKey = if (previewState == ChibiState.NOTIFICATION) "studio_preview" else null,
                         reducedMotionEnabled = prefs.reducedMotionEnabled,
+                        holidaySantaHatEnabled = prefs.holidaySantaHatEnabled,
+                        patrolEnabled = patrolEnabled,
                         cutoutType = prefs.cutoutType,
                     )
 
@@ -273,6 +281,46 @@ fun MascotStudioScreen(
                         enabled = value
                         persist()
                     },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // Idle patrol vs stay perched toggle
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(NothingCardBackground)
+                .border(1.dp, NothingDivider, RoundedCornerShape(14.dp))
+                .clickable { persistPatrol(!patrolEnabled) }
+                .padding(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Walk Along Pill Rim",
+                        color = NothingPrimaryText,
+                        fontSize = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        if (patrolEnabled) "Strolls across bottom edge & sits periodically" else "Stay perched calmly on one side while idle",
+                        color = NothingSecondaryText,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                com.nothing.island.ai.ui.components.NothingSwitch(
+                    checked = patrolEnabled,
+                    onCheckedChange = { value -> persistPatrol(value) },
                 )
             }
         }

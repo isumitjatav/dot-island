@@ -32,8 +32,8 @@ fun resolveConfigValue(gradlePropKey: String, envKey: String, keystorePropKey: S
     return System.getenv(envKey)?.takeIf { it.isNotBlank() }
 }
 
-val configuredVersionCode = resolveConfigValue("nothing.versionCode", "NOTHING_VERSION_CODE")?.toIntOrNull() ?: 10
-val configuredVersionName = resolveConfigValue("nothing.versionName", "NOTHING_VERSION_NAME") ?: "1.4.1"
+val configuredVersionCode = resolveConfigValue("nothing.versionCode", "NOTHING_VERSION_CODE")?.toIntOrNull() ?: 11
+val configuredVersionName = resolveConfigValue("nothing.versionName", "NOTHING_VERSION_NAME") ?: "1.4.2"
 
 val releaseStoreFilePath = resolveConfigValue("nothing.release.storeFile", "KEYSTORE_PATH", "storeFile")
 val releaseStorePassword = resolveConfigValue("nothing.release.storePassword", "KEYSTORE_PASSWORD", "storePassword")

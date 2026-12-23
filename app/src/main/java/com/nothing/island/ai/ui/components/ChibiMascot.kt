@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -155,9 +156,9 @@ fun resolveChibiZIndex(state: ChibiState, notifPhase: NotifMascotPhase): Float =
 }
 
 /**
- * Computes the horizontal and vertical patrol offset (in dp relative to capsule top-center)
- * during IDLE cycle progress, elevating the hop cleanly across the center camera punch-hole
- * safe zone `|x| <= cameraSafeHalfWidthDp` while staying strictly below the top capsule edge (`y >= 0`).
+ * Computes the horizontal and vertical bottom-rim walk patrol offset (in dp relative to capsule
+ * top-center) during IDLE cycle progress, easing stride speed smoothly and stepping lightly
+ * along the bottom rim beneath the center camera cutout without floating in mid-air.
  */
 fun computeIdlePatrolPose(
     cycleElapsedMs: Long,
@@ -165,39 +166,72 @@ fun computeIdlePatrolPose(
     cameraSafeHalfWidthDp: Float = 18f,
     cutoutType: CutoutType = CutoutType.PUNCH_HOLE,
 ): Triple<IdleCyclePhase, Float, Float> {
-    val totalMs = 11_000L
+    val totalMs = 18_000L
     val t = ((cycleElapsedMs % totalMs) + totalMs) % totalMs
     val isWaterdrop = cutoutType == CutoutType.WATERDROP
     val effectiveShoulderX = if (isWaterdrop && shoulderXAbsDp == 38f) 46f else shoulderXAbsDp
-    val restingY = if (isWaterdrop) 12f else 11f
+    val restingY = if (isWaterdrop) 18f else 15.5f
     val minY = if (isWaterdrop) 4f else 0.5f
+
+    fun smoothstep(p: Float): Float {
+        val c = p.coerceIn(0f, 1f)
+        return c * c * (3f - 2f * c)
+    }
+
     return when {
-        t < 5_000L -> Triple(IdleCyclePhase.SLEEP_LEFT, -effectiveShoulderX, restingY)
-        t < 6_000L -> {
-            val p = (t - 5_000L) / 1_000f
-            Triple(IdleCyclePhase.STRETCH, -effectiveShoulderX, (restingY - sin(p * PI).toFloat() * 3f).coerceAtLeast(minY))
+        t < 9_000L -> Triple(IdleCyclePhase.SLEEP_LEFT, -effectiveShoulderX, restingY)
+        t < 10_000L -> {
+            val p = (t - 9_000L) / 1_000f
+            Triple(IdleCyclePhase.STRETCH, -effectiveShoulderX, (restingY - sin(p * PI).toFloat() * 1.8f).coerceAtLeast(minY))
         }
-        t < 7_200L -> {
-            val p = (t - 6_000L) / 1_200f
-            val x = -effectiveShoulderX + (2f * effectiveShoulderX * p)
-            val arcShift = sin(p * PI).toFloat() * (if (isWaterdrop) -6f else 8f)
-            val cameraAvoidance = if (abs(x) <= cameraSafeHalfWidthDp) {
-                if (isWaterdrop) -4f else 2.5f
-            } else 0f
-            val y = (restingY - arcShift - cameraAvoidance).coerceIn(minY, if (isWaterdrop) 22f else 16f)
+        t < 11_500L -> {
+            val p = (t - 10_000L) / 1_500f
+            val x = -effectiveShoulderX + (2f * effectiveShoulderX * smoothstep(p))
+            val stepLift = abs(sin(p * 6f * PI.toFloat())) * 1.4f
+            val cameraStepDown = if (abs(x) <= cameraSafeHalfWidthDp) 1.5f else 0f
+            val y = (restingY - stepLift + cameraStepDown).coerceIn(minY, if (isWaterdrop) 22f else 18f)
             Triple(IdleCyclePhase.HOP_TO_RIGHT, x, y)
         }
-        t < 9_800L -> Triple(IdleCyclePhase.WAVE_RIGHT, effectiveShoulderX, (restingY - 1f).coerceAtLeast(minY))
+        t < 16_500L -> Triple(IdleCyclePhase.WAVE_RIGHT, effectiveShoulderX, restingY)
         else -> {
-            val p = (t - 9_800L) / 1_200f
-            val x = effectiveShoulderX - (2f * effectiveShoulderX * p)
-            val arcShift = sin(p * PI).toFloat() * (if (isWaterdrop) -6f else 8f)
-            val cameraAvoidance = if (abs(x) <= cameraSafeHalfWidthDp) {
-                if (isWaterdrop) -4f else 2.5f
-            } else 0f
-            val y = (restingY - arcShift - cameraAvoidance).coerceIn(minY, if (isWaterdrop) 22f else 16f)
+            val p = (t - 16_500L) / 1_500f
+            val x = effectiveShoulderX - (2f * effectiveShoulderX * smoothstep(p))
+            val stepLift = abs(sin(p * 6f * PI.toFloat())) * 1.4f
+            val cameraStepDown = if (abs(x) <= cameraSafeHalfWidthDp) 1.5f else 0f
+            val y = (restingY - stepLift + cameraStepDown).coerceIn(minY, if (isWaterdrop) 22f else 18f)
             Triple(IdleCyclePhase.HOP_TO_LEFT, x, y)
         }
+    }
+}
+
+internal data class IdleMotionDetail(
+    val facingDir: Float,
+    val isWalking: Boolean,
+    val isSitting: Boolean,
+)
+
+/**
+ * Resolves facing gaze (-1 left .. +1 right), walking stride, and relaxed edge sitting pose
+ * from [cycleElapsedMs], [patrolEnabled], and [isOnHomeScreen].
+ * Inside foreground apps ([isOnHomeScreen] == false), the companion stays quietly asleep.
+ */
+internal fun resolveIdleMotionDetail(
+    cycleElapsedMs: Long,
+    patrolEnabled: Boolean = true,
+    isOnHomeScreen: Boolean = true,
+): IdleMotionDetail {
+    if (!patrolEnabled || !isOnHomeScreen) {
+        return IdleMotionDetail(facingDir = -0.35f, isWalking = false, isSitting = true)
+    }
+    val totalMs = 18_000L
+    val t = ((cycleElapsedMs % totalMs) + totalMs) % totalMs
+    return when {
+        t < 9_000L -> IdleMotionDetail(facingDir = -0.35f, isWalking = false, isSitting = true)
+        t < 10_000L -> IdleMotionDetail(facingDir = 0.25f, isWalking = false, isSitting = false)
+        t < 11_500L -> IdleMotionDetail(facingDir = 1f, isWalking = true, isSitting = false)
+        t < 12_800L -> IdleMotionDetail(facingDir = 0f, isWalking = false, isSitting = false)
+        t < 16_500L -> IdleMotionDetail(facingDir = -0.35f, isWalking = false, isSitting = true)
+        else -> IdleMotionDetail(facingDir = -1f, isWalking = true, isSitting = false)
     }
 }
 
@@ -309,6 +343,10 @@ fun ChibiStageCompanion(
     isCallRinging: Boolean = false,
     notificationKey: String? = null,
     reducedMotionEnabled: Boolean = false,
+    holidaySantaHatEnabled: Boolean = false,
+    patrolEnabled: Boolean = true,
+    isOnHomeScreen: Boolean = true,
+    recentSwipeDirection: Float = 0f,
     cutoutType: CutoutType = CutoutType.PUNCH_HOLE,
     onPet: () -> Unit = {},
     onMascotBoundsChanged: (Int, Int, Int, Int) -> Unit = { _, _, _, _ -> },
@@ -336,8 +374,8 @@ fun ChibiStageCompanion(
     }
 
     var idleClockMs by remember { mutableStateOf(0L) }
-    LaunchedEffect(state, reducedMotionEnabled) {
-        if (state == ChibiState.IDLE && !reducedMotionEnabled) {
+    LaunchedEffect(state, reducedMotionEnabled, patrolEnabled, isOnHomeScreen) {
+        if (state == ChibiState.IDLE && !reducedMotionEnabled && patrolEnabled && isOnHomeScreen) {
             while (true) {
                 delay(32L)
                 idleClockMs += 32L
@@ -377,10 +415,18 @@ fun ChibiStageCompanion(
     )
 
     val isWaterdrop = cutoutType == CutoutType.WATERDROP
-    val idlePose = if (reducedMotionEnabled) {
-        Triple(IdleCyclePhase.WAVE_RIGHT, if (isWaterdrop) 46f else 38f, if (isWaterdrop) 12f else 10f)
+    val idlePose = when {
+        reducedMotionEnabled || !patrolEnabled ->
+            Triple(IdleCyclePhase.WAVE_RIGHT, if (isWaterdrop) 46f else 38f, if (isWaterdrop) 18f else 15.5f)
+        !isOnHomeScreen ->
+            Triple(IdleCyclePhase.SLEEP_LEFT, if (isWaterdrop) -46f else -38f, if (isWaterdrop) 18f else 15.5f)
+        else ->
+            computeIdlePatrolPose(idleClockMs, cutoutType = cutoutType)
+    }
+    val idleDetail = if (reducedMotionEnabled) {
+        IdleMotionDetail(facingDir = 0f, isWalking = false, isSitting = !patrolEnabled || !isOnHomeScreen)
     } else {
-        computeIdlePatrolPose(idleClockMs, cutoutType = cutoutType)
+        resolveIdleMotionDetail(idleClockMs, patrolEnabled = patrolEnabled, isOnHomeScreen = isOnHomeScreen)
     }
 
     val targetZIndex = resolveChibiZIndex(activeState, notifPhase)
@@ -399,6 +445,9 @@ fun ChibiStageCompanion(
     var bodyTiltDeg = 0f
     var leftArmAngle = 0f
     var rightArmAngle = 0f
+    var effectiveFacingDir = if (recentSwipeDirection != 0f) recentSwipeDirection else 0f
+    var effectiveWalking = false
+    var effectiveSitting = false
 
     val pulse = if (reducedMotionEnabled) 0f else sin(animBeat)
     val fastPulse = if (reducedMotionEnabled) 0f else sin(animBeat * 2f)
@@ -411,9 +460,12 @@ fun ChibiStageCompanion(
             targetX = patrolX
             // Keep characters strictly clear of the top bezel edge (y >= topSafeFloorDp)
             targetY = (pillTopDp + idleOffsetY).coerceAtLeast(topSafeFloorDp)
+            effectiveFacingDir = if (recentSwipeDirection != 0f) recentSwipeDirection else idleDetail.facingDir
+            effectiveWalking = idleDetail.isWalking
+            effectiveSitting = idleDetail.isSitting && recentSwipeDirection == 0f
             when (phase) {
                 IdleCyclePhase.SLEEP_LEFT -> {
-                    bodyTiltDeg = -6f
+                    bodyTiltDeg = -4f
                     leftArmAngle = 15f
                     rightArmAngle = 15f
                 }
@@ -423,14 +475,22 @@ fun ChibiStageCompanion(
                     rightArmAngle = -135f
                 }
                 IdleCyclePhase.HOP_TO_RIGHT, IdleCyclePhase.HOP_TO_LEFT -> {
-                    bodyTiltDeg = if (phase == IdleCyclePhase.HOP_TO_RIGHT) 8f else -8f
-                    leftArmAngle = -55f
-                    rightArmAngle = -55f
+                    val strideSwing = if (reducedMotionEnabled) 0f else sin(animBeat * 4f) * 32f
+                    bodyTiltDeg = (if (phase == IdleCyclePhase.HOP_TO_RIGHT) 4.5f else -4.5f) +
+                        (if (reducedMotionEnabled) 0f else sin(animBeat * 4f) * 2.5f)
+                    leftArmAngle = strideSwing
+                    rightArmAngle = -strideSwing
                 }
                 IdleCyclePhase.WAVE_RIGHT -> {
-                    bodyTiltDeg = pulse * 3f
-                    leftArmAngle = 12f
-                    rightArmAngle = -125f + fastPulse * 20f
+                    if (effectiveSitting) {
+                        bodyTiltDeg = pulse * 1.5f
+                        leftArmAngle = 20f
+                        rightArmAngle = 20f
+                    } else {
+                        bodyTiltDeg = pulse * 3f
+                        leftArmAngle = 12f
+                        rightArmAngle = -125f + fastPulse * 20f
+                    }
                 }
             }
         }
@@ -561,6 +621,10 @@ fun ChibiStageCompanion(
                     rightArmDeg = rightArmAngle,
                     heartProgress = heartProgress.value,
                     reducedMotion = reducedMotionEnabled,
+                    holidaySantaHatEnabled = holidaySantaHatEnabled,
+                    facingDir = effectiveFacingDir,
+                    isWalking = effectiveWalking,
+                    isSitting = effectiveSitting,
                 )
             }
         }
@@ -618,6 +682,7 @@ fun ChibiCharacterPreviewCanvas(
     variant: ChibiVariant,
     state: ChibiState = ChibiState.IDLE,
     reducedMotion: Boolean = false,
+    holidaySantaHatEnabled: Boolean = false,
     sizeDp: Dp = 30.dp,
     modifier: Modifier = Modifier,
 ) {
@@ -667,6 +732,7 @@ fun ChibiCharacterPreviewCanvas(
                 rightArmDeg = rArm,
                 heartProgress = 0f,
                 reducedMotion = reducedMotion,
+                holidaySantaHatEnabled = holidaySantaHatEnabled,
             )
         }
     }
@@ -683,6 +749,10 @@ private fun DrawScope.drawArticulatedChibi(
     rightArmDeg: Float,
     heartProgress: Float,
     reducedMotion: Boolean,
+    holidaySantaHatEnabled: Boolean = false,
+    facingDir: Float = 0f,
+    isWalking: Boolean = false,
+    isSitting: Boolean = false,
 ) {
     if (variant != ChibiVariant.MATRIX_DOT_CAT) {
         drawChibiAnimeCharacter(
@@ -696,7 +766,13 @@ private fun DrawScope.drawArticulatedChibi(
             rightArmDeg = rightArmDeg,
             heartProgress = heartProgress,
             reducedMotion = reducedMotion,
+            facingDir = facingDir,
+            isWalking = isWalking,
+            isSitting = isSitting,
         )
+        if (holidaySantaHatEnabled) {
+            drawCompanionSantaHat(brimBottomY = size.height * 0.21f, outlineColor = ChibiOutline, facingDir = facingDir)
+        }
         return
     }
     val w = size.width
@@ -705,25 +781,28 @@ private fun DrawScope.drawArticulatedChibi(
     val strokeW = (w * 0.06f).coerceAtLeast(1.5f)
     val outlineStroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-    // 1. Dangling or standing feet
+    // 1. Grounded walking footsteps, sitting tuck, or gentle dangle
     val legSwing = if (state == ChibiState.NOTIFICATION && notifPhase == NotifMascotPhase.HANG && !reducedMotion) {
         sin(beatRad * 2f) * (w * 0.06f)
-    } else if ((state == ChibiState.IDLE && (idlePhase == IdleCyclePhase.HOP_TO_RIGHT || idlePhase == IdleCyclePhase.HOP_TO_LEFT)) && !reducedMotion) {
-        sin(beatRad * 3f) * (w * 0.05f)
+    } else if (isWalking && !reducedMotion) {
+        sin(beatRad * 4f) * (w * 0.09f)
     } else {
         0f
     }
-    val footY = h * 0.84f
+    val leftFootLift = if (isWalking && !reducedMotion) (-sin(beatRad * 4f)).coerceAtLeast(0f) * h * 0.06f else 0f
+    val rightFootLift = if (isWalking && !reducedMotion) (sin(beatRad * 4f)).coerceAtLeast(0f) * h * 0.06f else 0f
+    val footBaseY = if (isSitting) h * 0.80f else h * 0.84f
     val footR = w * 0.075f
-    drawCircle(ChibiWhite, radius = footR, center = Offset(cx - w * 0.11f + legSwing, footY))
-    drawCircle(ChibiOutline, radius = footR, center = Offset(cx - w * 0.11f + legSwing, footY), style = outlineStroke)
-    drawCircle(ChibiWhite, radius = footR, center = Offset(cx + w * 0.11f - legSwing, footY))
-    drawCircle(ChibiOutline, radius = footR, center = Offset(cx + w * 0.11f - legSwing, footY), style = outlineStroke)
+    drawCircle(ChibiWhite, radius = footR, center = Offset(cx - w * 0.11f + legSwing, footBaseY - leftFootLift))
+    drawCircle(ChibiOutline, radius = footR, center = Offset(cx - w * 0.11f + legSwing, footBaseY - leftFootLift), style = outlineStroke)
+    drawCircle(ChibiWhite, radius = footR, center = Offset(cx + w * 0.11f - legSwing, footBaseY - rightFootLift))
+    drawCircle(ChibiOutline, radius = footR, center = Offset(cx + w * 0.11f - legSwing, footBaseY - rightFootLift), style = outlineStroke)
 
-    // 2. Compact torso pill
+    // 2. Compact torso pill (subtle sit settle when perched quietly)
+    val sitDropY = if (isSitting) h * 0.03f else 0f
     val torsoW = w * 0.34f
     val torsoH = h * 0.24f
-    val torsoTop = h * 0.58f
+    val torsoTop = h * 0.58f + sitDropY
     drawRoundRect(
         color = ChibiWhite,
         topLeft = Offset(cx - torsoW / 2f, torsoTop),
@@ -801,18 +880,20 @@ private fun DrawScope.drawArticulatedChibi(
 
     // Signature red/white Matrix Dot Cat face contour
 
-    // 5. Expressive Eyes & Mouth
+    // 5. Expressive Eyes & Mouth (gaze shifts smoothly toward facingDir + periodic calm blink)
+    val gazeX = facingDir.coerceIn(-1f, 1f) * headRx * 0.16f
     val eyeY = headCenter.y + headRy * 0.05f
     val eyeSpread = headRx * 0.42f
     val eyeR = w * 0.05f
     val isSleeping = state == ChibiState.IDLE && idlePhase == IdleCyclePhase.SLEEP_LEFT
+    val isPeriodicBlink = !reducedMotion && isSitting && ((beatRad % (2f * PI.toFloat())) > 5.3f)
 
-    if (isSleeping) {
-        // Closed calm eyes + floating Zzz
-        drawLine(ChibiOutline, Offset(cx - eyeSpread - eyeR, eyeY), Offset(cx - eyeSpread + eyeR, eyeY), strokeWidth = strokeW, cap = StrokeCap.Round)
-        drawLine(ChibiOutline, Offset(cx + eyeSpread - eyeR, eyeY), Offset(cx + eyeSpread + eyeR, eyeY), strokeWidth = strokeW, cap = StrokeCap.Round)
+    if (isSleeping || isPeriodicBlink) {
+        // Closed calm eyes + floating Zzz during sleep
+        drawLine(ChibiOutline, Offset(cx + gazeX - eyeSpread - eyeR, eyeY), Offset(cx + gazeX - eyeSpread + eyeR, eyeY), strokeWidth = strokeW, cap = StrokeCap.Round)
+        drawLine(ChibiOutline, Offset(cx + gazeX + eyeSpread - eyeR, eyeY), Offset(cx + gazeX + eyeSpread + eyeR, eyeY), strokeWidth = strokeW, cap = StrokeCap.Round)
 
-        if (!reducedMotion) {
+        if (isSleeping && !reducedMotion) {
             val zRise = ((beatRad / (2f * PI.toFloat())) % 1f)
             // Keep Zzz strictly inside sprite vertical bounds [strokeW .. h*0.30] below top capsule edge
             val zY = (h * (0.28f - zRise * 0.16f)).coerceAtLeast(strokeW)
@@ -825,8 +906,8 @@ private fun DrawScope.drawArticulatedChibi(
         }
     } else if (state == ChibiState.CHARGING) {
         // Determined push eyes
-        drawCircle(ChibiRed, radius = eyeR, center = Offset(cx - eyeSpread, eyeY))
-        drawCircle(ChibiRed, radius = eyeR, center = Offset(cx + eyeSpread, eyeY))
+        drawCircle(ChibiRed, radius = eyeR, center = Offset(cx + gazeX - eyeSpread, eyeY))
+        drawCircle(ChibiRed, radius = eyeR, center = Offset(cx + gazeX + eyeSpread, eyeY))
         // Spark flecks at leading push hands
         if (!reducedMotion) {
             val sparkShift = (sin(beatRad * 3f) * w * 0.05f)
@@ -835,8 +916,8 @@ private fun DrawScope.drawArticulatedChibi(
         }
     } else {
         // Signature red glowing eyes
-        drawCircle(ChibiRed, radius = eyeR, center = Offset(cx - eyeSpread, eyeY))
-        drawCircle(ChibiRed, radius = eyeR, center = Offset(cx + eyeSpread, eyeY))
+        drawCircle(ChibiRed, radius = eyeR, center = Offset(cx + gazeX - eyeSpread, eyeY))
+        drawCircle(ChibiRed, radius = eyeR, center = Offset(cx + gazeX + eyeSpread, eyeY))
         // Happy tiny smile
         val mouthY = headCenter.y + headRy * 0.42f
         drawArc(
@@ -844,7 +925,7 @@ private fun DrawScope.drawArticulatedChibi(
             startAngle = 15f,
             sweepAngle = 150f,
             useCenter = false,
-            topLeft = Offset(cx - w * 0.075f, mouthY - w * 0.04f),
+            topLeft = Offset(cx + gazeX - w * 0.075f, mouthY - w * 0.04f),
             size = Size(w * 0.15f, w * 0.09f),
             style = Stroke(width = strokeW * 0.8f, cap = StrokeCap.Round),
         )
@@ -898,7 +979,62 @@ private fun DrawScope.drawArticulatedChibi(
             style = Stroke(width = strokeW * 0.65f),
         )
     }
+    if (holidaySantaHatEnabled) {
+        drawCompanionSantaHat(brimBottomY = h * 0.21f, outlineColor = ChibiOutline, facingDir = facingDir)
+    }
     if (ChibiMuted != Color.Transparent) { /* keeps ChibiMuted referenced cleanly if extended */ }
+}
+
+/**
+ * Draws a crisp Nothing Red (#D71921) Santa hat with white plush brim & pom-pom
+ * anchored cleanly inside the companion canvas bounds above the head crown.
+ */
+private fun DrawScope.drawCompanionSantaHat(
+    brimBottomY: Float,
+    outlineColor: Color,
+    facingDir: Float = 0f,
+) {
+    val w = size.width
+    val h = size.height
+    val cx = w * 0.5f
+    val strokeW = (w * 0.055f).coerceAtLeast(1.4f)
+    val outlineStroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val hatHalfW = w * 0.25f
+    val brimH = (h * 0.085f).coerceAtLeast(2.2f)
+    val tipY = strokeW.coerceAtLeast(1f)
+    val tipDir = if (facingDir > 0.2f) -1f else 1f
+    val tipX = cx + tipDir * w * 0.16f
+
+    // Red conical cap trailing behind motion direction
+    val capPath = Path().apply {
+        moveTo(cx - hatHalfW * 0.90f, brimBottomY - brimH * 0.35f)
+        quadraticTo(cx - tipDir * hatHalfW * 0.15f, tipY, tipX, tipY + brimH * 0.2f)
+        quadraticTo(cx + hatHalfW * 0.85f, brimBottomY - brimH * 0.7f, cx + hatHalfW * 0.90f, brimBottomY - brimH * 0.35f)
+        close()
+    }
+    drawPath(capPath, ChibiRed)
+    drawPath(capPath, outlineColor, style = outlineStroke)
+
+    // Plush white brim band
+    drawRoundRect(
+        color = ChibiWhite,
+        topLeft = Offset(cx - hatHalfW, brimBottomY - brimH),
+        size = Size(hatHalfW * 2f, brimH),
+        cornerRadius = CornerRadius(brimH / 2f, brimH / 2f),
+    )
+    drawRoundRect(
+        color = outlineColor,
+        topLeft = Offset(cx - hatHalfW, brimBottomY - brimH),
+        size = Size(hatHalfW * 2f, brimH),
+        cornerRadius = CornerRadius(brimH / 2f, brimH / 2f),
+        style = outlineStroke,
+    )
+
+    // White pom-pom at hat tip
+    val pomR = (w * 0.062f).coerceAtLeast(1.6f)
+    val pomCenter = Offset(tipX + pomR * 0.25f, tipY + brimH * 0.35f)
+    drawCircle(ChibiWhite, radius = pomR, center = pomCenter)
+    drawCircle(outlineColor, radius = pomR, center = pomCenter, style = outlineStroke)
 }
 
 internal fun computeCallHandTip(

@@ -76,7 +76,11 @@ sealed interface IslandEvent {
                         maxProgress == o.maxProgress &&
                         isIndeterminate == o.isIndeterminate &&
                         hasProgress == o.hasProgress &&
-                        progressState == o.progressState
+                        progressState == o.progressState &&
+                        liveActivityKind == o.liveActivityKind &&
+                        liveCompactLabel == o.liveCompactLabel &&
+                        liveNavDirection == o.liveNavDirection &&
+                        liveChronometerBaseMs == o.liveChronometerBaseMs
             }
             is NotificationDismissed -> {
                 val o = other as NotificationDismissed
@@ -189,7 +193,9 @@ sealed interface IslandEvent {
             }
             is BatteryThresholdWarning -> {
                 val o = other as BatteryThresholdWarning
-                batteryLevel == o.batteryLevel && isCritical == o.isCritical
+                batteryLevel == o.batteryLevel &&
+                    isCritical == o.isCritical &&
+                    isChargeTargetReached == o.isChargeTargetReached
             }
         }
     }
@@ -219,6 +225,12 @@ sealed interface IslandEvent {
         val notificationPriority: Int = 0,
         val isMessagingStyle: Boolean = false,
         val isStarredOrPriorityContact: Boolean = false,
+        val liveActivityKind: com.nothing.island.ai.notifications.LiveActivityKind = com.nothing.island.ai.notifications.LiveActivityKind.NONE,
+        val liveCompactLabel: String? = null,
+        val liveNavDirection: com.nothing.island.ai.notifications.NavDirection = com.nothing.island.ai.notifications.NavDirection.NONE,
+        val liveChronometerBaseMs: Long = 0L,
+        val liveIsCountDown: Boolean = false,
+        val liveUsesChronometer: Boolean = false,
     ) : IslandEvent
 
     data class NotificationDismissed(
@@ -498,7 +510,8 @@ sealed interface IslandEvent {
         override val priority: Int = IslandPriority.SAFETY_ALERT,
         override val timeoutMs: Long = 4000L,
         val batteryLevel: Int,
-        val isCritical: Boolean
+        val isCritical: Boolean,
+        val isChargeTargetReached: Boolean = false
     ) : IslandEvent
 
 }

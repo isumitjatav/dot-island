@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -327,6 +328,10 @@ fun PhoneDialerScreen(
         DialerRepository.enrichGroupedCallLogs(grouped, allContacts)
     }
 
+    val favoriteContacts = remember(allContacts) {
+        allContacts.filter { it.starred }.take(12)
+    }
+
     val filteredCallLogs = remember(groupedCallLogs, recentsFilter) {
         DialerRepository.filterGroupedCallLogs(groupedCallLogs, recentsFilter)
     }
@@ -425,6 +430,7 @@ fun PhoneDialerScreen(
             when (tabIndex) {
                 0 -> RecentsTab(
                     callLogs = filteredCallLogs,
+                    favorites = favoriteContacts,
                     selectedFilter = recentsFilter,
                     onFilterChange = { recentsFilter = it },
                     hasPermission = hasCallLogPerm,
@@ -526,6 +532,7 @@ fun PhoneDialerScreen(
 @Composable
 private fun RecentsTab(
     callLogs: List<GroupedCallLogItem>,
+    favorites: List<ContactItem>,
     selectedFilter: CallLogFilter,
     onFilterChange: (CallLogFilter) -> Unit,
     hasPermission: Boolean,
@@ -580,6 +587,54 @@ private fun RecentsTab(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        if (favorites.isNotEmpty()) {
+            Text(
+                text = "FAVORITES",
+                color = appTheme.textMuted,
+                fontSize = 9.5.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(favorites, key = { it.id }) { fav ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .width(54.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onCallNumber(fav.number)
+                            }
+                            .padding(vertical = 4.dp),
+                    ) {
+                        ContactAvatarView(
+                            name = fav.name,
+                            photoUri = fav.photoUri,
+                            sizeDp = 42,
+                            fontSizeSp = 15,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = fav.name.substringBefore(' ').ifBlank { fav.number },
+                            color = appTheme.textPrimary,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+
         // All | Missed filter chips
         Row(
             modifier = Modifier

@@ -190,6 +190,7 @@ fun StyleScreen(
                 PillThemeSwatchCard(
                     mode = mode,
                     liveAccent = effectivePreviewAccent,
+                    showSnowPreview = prefs.holidaySnowfallEnabled,
                     isSelected = prefs.pillTheme == mode,
                     onSelect = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -249,6 +250,110 @@ fun StyleScreen(
                         }
                     }
                 )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        // 0C. CHRISTMAS EDITION (OPT-IN SEASONAL EFFECTS)
+        SectionHeader(
+            title = "CHRISTMAS EDITION",
+            badgeText = "HOLIDAY",
+            badgeColor = Color(0xFFD71921)
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+
+        IslandCard(contentPadding = 14.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .tactileClickable(pressedScale = 0.985f, hapticFeedback = true) {
+                            coroutineScope.launch {
+                                repository.updateHolidaySnowfallEnabled(!prefs.holidaySnowfallEnabled)
+                            }
+                        },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Falling Snowflakes on Pill",
+                            color = appTheme.textPrimary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Gentle pixel snow drifting across compact pill wings & expanded dashboard.",
+                            color = appTheme.textSecondary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    NothingSwitch(
+                        checked = prefs.holidaySnowfallEnabled,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            coroutineScope.launch {
+                                repository.updateHolidaySnowfallEnabled(enabled)
+                            }
+                        }
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(appTheme.divider)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .tactileClickable(pressedScale = 0.985f, hapticFeedback = true) {
+                            coroutineScope.launch {
+                                repository.updateHolidaySantaHatEnabled(!prefs.holidaySantaHatEnabled)
+                            }
+                        },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    com.nothing.island.ai.ui.components.ChibiCharacterPreviewCanvas(
+                        variant = com.nothing.island.ai.ui.components.resolveChibiVariant(prefs.mascotSpriteName),
+                        reducedMotion = prefs.reducedMotionEnabled,
+                        holidaySantaHatEnabled = prefs.holidaySantaHatEnabled,
+                        sizeDp = 30.dp,
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Santa Hat on Companion",
+                            color = appTheme.textPrimary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Adds a Nothing Red Santa cap & pom-pom onto Matrix Dot Cat or any chibi.",
+                            color = appTheme.textSecondary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    NothingSwitch(
+                        checked = prefs.holidaySantaHatEnabled,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            coroutineScope.launch {
+                                repository.updateHolidaySantaHatEnabled(enabled)
+                            }
+                        }
+                    )
+                }
             }
         }
 
@@ -854,6 +959,7 @@ private fun AppThemeSwatchCard(
 private fun PillThemeSwatchCard(
     mode: PillThemeMode,
     liveAccent: Color,
+    showSnowPreview: Boolean = false,
     isSelected: Boolean,
     onSelect: () -> Unit,
 ) {
@@ -894,6 +1000,9 @@ private fun PillThemeSwatchCard(
                         PillThemeMode.MATTE_CERAMIC -> androidx.compose.ui.graphics.Brush.linearGradient(
                             colors = listOf(Color(0xFFDADCE2), Color(0xFFC8CCD4))
                         )
+                        PillThemeMode.WINTER_FROST -> androidx.compose.ui.graphics.Brush.linearGradient(
+                            colors = listOf(Color(0xFF0A1628), Color(0xFF1E3A5F), Color(0xFF080E18))
+                        )
                         else -> androidx.compose.ui.graphics.Brush.verticalGradient(
                             colors = listOf(Color(0xFF06070A), Color(0xFF12141A))
                         )
@@ -909,12 +1018,22 @@ private fun PillThemeSwatchCard(
                         style = previewStyle,
                         shape = RoundedCornerShape(15.dp),
                         showActiveGlyphDot = true,
-                    )
-                    .padding(horizontal = 10.dp),
+                    ),
                 contentAlignment = Alignment.Center
             ) {
+                if (mode == PillThemeMode.WINTER_FROST || showSnowPreview) {
+                    com.nothing.island.ai.ui.components.HolidaySnowfallOverlay(
+                        isCompact = true,
+                        skipCenterCutout = false,
+                        reducedMotionEnabled = false,
+                        lightSurface = mode.isLightSurface,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -926,6 +1045,7 @@ private fun PillThemeSwatchCard(
                                 when (mode) {
                                     PillThemeMode.NOTHING_GLYPH -> Color(0xFFD71921)
                                     PillThemeMode.MATTE_CERAMIC -> Color(0xFF111113)
+                                    PillThemeMode.WINTER_FROST -> Color(0xFF7DD3FC)
                                     else -> liveAccent.copy(alpha = 0.9f)
                                 }
                             )
@@ -934,6 +1054,7 @@ private fun PillThemeSwatchCard(
                         text = when (mode) {
                             PillThemeMode.DOT_MATRIX -> ":: ◉ ::"
                             PillThemeMode.NOTHING_GLYPH -> "── ◉ ──"
+                            PillThemeMode.WINTER_FROST -> "❄ ◉ ❄"
                             else -> "• ◉ •"
                         },
                         color = mode.textPrimary.copy(alpha = 0.92f),

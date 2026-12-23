@@ -101,6 +101,10 @@ object NotificationAutoExpansionPolicy {
             return ExpansionOutcome.Skip(Reasons.NOT_A_NOTIFICATION)
         }
 
+        if (event.liveActivityKind != LiveActivityKind.NONE) {
+            return ExpansionOutcome.Skip("LIVE_ACTIVITY_COMPACT")
+        }
+
         // --- Deduplication ----------------------------------------------------
         // In-place updates (download progress ticks, notification refreshes) preserve the
         // presentation identity. Same identity means we have already expanded for this

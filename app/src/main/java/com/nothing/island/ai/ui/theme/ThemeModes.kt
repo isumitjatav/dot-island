@@ -189,6 +189,7 @@ enum class PillThemeMode(
     val hasGlyphIndicator: Boolean = false,
     val isFrostedGlass: Boolean = false,
     val isLightSurface: Boolean = false,
+    val hasFrostRim: Boolean = false,
     val legacyIds: List<String> = emptyList(),
 ) {
     PITCH_BLACK(
@@ -267,6 +268,21 @@ enum class PillThemeMode(
         textSecondary = Color(0xFF5A5A62),
         isLightSurface = true,
         legacyIds = listOf("matte_graphite", "Matte Graphite"),
+    ),
+    WINTER_FROST(
+        id = "winter_frost",
+        displayName = "Winter Frost",
+        subtitle = "Glacial obsidian #070B12 with crisp frost rim",
+        backgroundColorHex = 0xFF070B12L,
+        backgroundColor = Color(0xFF070B12),
+        surfaceColor = Color(0xFF111824),
+        borderColor = Color(0x99BAE6FD),
+        topBorderColor = Color(0xCCDFEEFF),
+        bottomBorderColor = Color(0x387DD3FC),
+        borderWidthDp = 1f,
+        textPrimary = Color(0xFFFFFFFF),
+        textSecondary = Color(0xFFB8D4EC),
+        hasFrostRim = true,
     );
 
     companion object {
@@ -302,6 +318,7 @@ data class ResolvedPillStyle(
     val hasGlyphIndicator: Boolean,
     val isFrostedGlass: Boolean,
     val isLightSurface: Boolean,
+    val hasFrostRim: Boolean = false,
     val glyphDotColor: Color = Color(0xFFD71921),
 )
 
@@ -379,6 +396,7 @@ object PillThemeResolver {
             hasGlyphIndicator = pillTheme.hasGlyphIndicator,
             isFrostedGlass = pillTheme.isFrostedGlass,
             isLightSurface = pillTheme.isLightSurface,
+            hasFrostRim = pillTheme.hasFrostRim,
         )
     }
 
@@ -418,6 +436,17 @@ fun Modifier.pillThemeSurface(
                         Color.White.copy(alpha = 0.08f),
                         Color.Transparent,
                         Color.Black.copy(alpha = 0.22f),
+                    ),
+                ),
+            )
+        }
+        if (style.hasFrostRim) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFBAE6FD).copy(alpha = 0.14f),
+                        Color.Transparent,
+                        Color(0xFF38BDF8).copy(alpha = 0.06f),
                     ),
                 ),
             )

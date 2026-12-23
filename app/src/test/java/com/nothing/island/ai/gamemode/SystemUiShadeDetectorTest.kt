@@ -146,4 +146,49 @@ class SystemUiShadeDetectorTest {
             )
         )
     }
+
+    @Test
+    fun closingShadeWithoutForegroundReemit_restoresOverlayOnWindowRemovedOrStatusBar() {
+        assertEquals(
+            SystemShadeTransition.SHADE_CLOSED,
+            SystemUiShadeDetector.detectShadeTransition(
+                eventType = AccessibilityEvent.TYPE_WINDOWS_CHANGED,
+                eventPackage = null,
+                eventClassName = null,
+                eventText = null,
+                ownPackageName = ownPkg,
+                isShadeCurrentlyOpen = true,
+                windowChanges = AccessibilityEvent.WINDOWS_CHANGE_REMOVED,
+                eventWindowId = 42,
+                lastShadeWindowId = 42,
+            )
+        )
+
+        assertEquals(
+            SystemShadeTransition.SHADE_CLOSED,
+            SystemUiShadeDetector.detectShadeTransition(
+                eventType = AccessibilityEvent.TYPE_WINDOWS_CHANGED,
+                eventPackage = null,
+                eventClassName = null,
+                eventText = null,
+                ownPackageName = ownPkg,
+                isShadeCurrentlyOpen = true,
+                windowChanges = AccessibilityEvent.WINDOWS_CHANGE_FOCUSED,
+                eventWindowId = 19,
+                lastShadeWindowId = 42,
+            )
+        )
+
+        assertEquals(
+            SystemShadeTransition.SHADE_CLOSED,
+            SystemUiShadeDetector.detectShadeTransition(
+                eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+                eventPackage = "com.android.systemui",
+                eventClassName = "com.android.systemui.statusbar.phone.StatusBarWindowView",
+                eventText = null,
+                ownPackageName = ownPkg,
+                isShadeCurrentlyOpen = true,
+            )
+        )
+    }
 }

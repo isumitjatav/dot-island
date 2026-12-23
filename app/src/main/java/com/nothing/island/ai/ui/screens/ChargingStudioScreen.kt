@@ -485,6 +485,33 @@ fun ChargingStudioScreen(
                     },
                     labelProvider = { "$it%" }
                 )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Charge Target Alert
+                Text(
+                    text = "Charge Limit Alert",
+                    color = NothingTokens.NothingTextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = "Pulse a gentle island alert once charging hits your target level",
+                    color = NothingTokens.NothingTextSecondary,
+                    fontSize = 11.sp
+                )
+
+                val chargeTargets = listOf(0, 80, 90, 100)
+                NothingSegmentedControl(
+                    items = chargeTargets,
+                    selectedItem = batteryPrefs.chargeTargetAlertPercent,
+                    onItemSelected = { target ->
+                        val updated = batteryPrefs.copy(chargeTargetAlertPercent = target)
+                        repository.updateLiveBatteryPreferences(updated)
+                        coroutineScope.launch { repository.updateBatteryPreferences(updated) }
+                    },
+                    labelProvider = { if (it == 0) "Off" else "$it%" }
+                )
             }
         }
 

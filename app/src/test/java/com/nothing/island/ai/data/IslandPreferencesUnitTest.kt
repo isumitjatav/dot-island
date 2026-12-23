@@ -521,4 +521,37 @@ class IslandPreferencesUnitTest {
         advanceUntilIdle()
         assertFalse(repository.preferencesFlow.first().secureScreenEnabled)
     }
+
+    @Test
+    fun testHolidayTogglesDefaultFalseAndPersistIndependently() = testScope.runTest {
+        assertFalse(IslandPreferencesRepository.HARDWARE_DEFAULTS.holidaySnowfallEnabled)
+        assertFalse(IslandPreferencesRepository.HARDWARE_DEFAULTS.holidaySantaHatEnabled)
+
+        repository.updateHolidaySnowfallEnabled(true)
+        advanceUntilIdle()
+        var current = repository.preferencesFlow.first()
+        assertTrue(current.holidaySnowfallEnabled)
+        assertFalse(current.holidaySantaHatEnabled)
+
+        repository.updateHolidaySantaHatEnabled(true)
+        advanceUntilIdle()
+        current = repository.preferencesFlow.first()
+        assertTrue(current.holidaySnowfallEnabled)
+        assertTrue(current.holidaySantaHatEnabled)
+    }
+
+    @Test
+    fun testMascotPatrolDefaultsTrueAndPersists() = testScope.runTest {
+        assertTrue(IslandPreferencesRepository.HARDWARE_DEFAULTS.mascotPatrolEnabled)
+
+        repository.updateMascotPatrolEnabled(false)
+        advanceUntilIdle()
+        var current = repository.preferencesFlow.first()
+        assertFalse(current.mascotPatrolEnabled)
+
+        repository.updateMascotPatrolEnabled(true)
+        advanceUntilIdle()
+        current = repository.preferencesFlow.first()
+        assertTrue(current.mascotPatrolEnabled)
+    }
 }

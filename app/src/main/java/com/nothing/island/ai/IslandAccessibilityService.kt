@@ -53,6 +53,9 @@ class IslandAccessibilityService : AccessibilityService() {
     @Volatile
     private var lastShadeClosedAtElapsedMs: Long = 0L
 
+    @Volatile
+    private var lastShadeWindowId: Int = -1
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val type = event?.eventType ?: return
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
@@ -75,15 +78,25 @@ class IslandAccessibilityService : AccessibilityService() {
                 isShadeCurrentlyOpen = controller.isHiddenBySystemShade,
                 nowMs = nowMs,
                 lastShadeClosedAtMs = lastShadeClosedAtElapsedMs,
+                windowChanges = event.windowChanges,
+                eventWindowId = event.windowId,
+                lastShadeWindowId = lastShadeWindowId,
             )
             when (shadeTransition) {
-                com.nothing.island.ai.gamemode.SystemShadeTransition.SHADE_OPENED ->
+                com.nothing.island.ai.gamemode.SystemShadeTransition.SHADE_OPENED -> {
+                    lastShadeWindowId = event.windowId
                     controller.setSystemShadeHidden(true)
+                }
                 com.nothing.island.ai.gamemode.SystemShadeTransition.SHADE_CLOSED -> {
                     lastShadeClosedAtElapsedMs = nowMs
+                    lastShadeWindowId = -1
                     controller.setSystemShadeHidden(false)
                 }
                 com.nothing.island.ai.gamemode.SystemShadeTransition.IGNORE -> Unit
+            }
+
+            if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                controller.syncKeyguardLockState()
             }
 
             if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&

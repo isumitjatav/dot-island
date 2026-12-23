@@ -70,6 +70,7 @@ class BatteryMonitor(
     private var previousSource: ChargingSource = ChargingSource.NONE
     private var previousPercentage: Int = -1
     private var hasEmittedLowBatteryForCycle = false
+    private var hasEmittedChargeTargetForCycle = false
     private var hasEmittedOverheatForCycle = false
     private var isInitialSnapshot = true
 
@@ -246,6 +247,7 @@ class BatteryMonitor(
         val isPlugged = isChargingNow
         if (!wasPlugged && isPlugged) {
             hasEmittedLowBatteryForCycle = false
+            hasEmittedChargeTargetForCycle = false
             etaEstimator.reset()
             val isFast = (wattage != null && wattage >= 18f)
             Log.i(TAG, "Charger connected: source=$chargingSource, level=$percentage%, isFast=$isFast")
@@ -265,6 +267,7 @@ class BatteryMonitor(
 
         // 2. Charger Disconnected Transition
         if (wasPlugged && !isPlugged) {
+            hasEmittedChargeTargetForCycle = false
             etaEstimator.reset()
             Log.i(TAG, "Charger disconnected: level=$percentage%")
             scope.launch {
@@ -314,7 +317,30 @@ class BatteryMonitor(
             }
         }
 
+        // 4.5 Charge Target Alert Transition (e.g., 80% / 90% / 100%)
+        val chargeTarget = prefs.chargeTargetAlertPercent
+        if (isPlugged && chargeTarget > 0 && previousPercentage < chargeTarget && percentage >= chargeTarget && !hasEmittedChargeTargetForCycle) {
+            hasEmittedChargeTargetForCycle = true
+            Log.i(TAG, "Charge target alert reached: $percentage% >= $chargeTarget%")
+            scope.launch {
+                eventEngine.emit(
+                    IslandEvent.BatteryThresholdWarning(
+                        id = "charge_target_${System.currentTimeMillis()}",
+                        source = "BatteryMonitor",
+                        priority = IslandPriority.SAFETY_ALERT,
+                        timeoutMs = 5500L,
+                        batteryLevel = percentage,
+                        isCritical = false,
+                        isChargeTargetReached = true,
+                    )
+                )
+            }
+        }
+
         // Reset threshold latches when conditions improve
+        if (chargeTarget <= 0 || percentage < chargeTarget - 2) {
+            hasEmittedChargeTargetForCycle = false
+        }
         if (percentage > prefs.lowBatteryThreshold + 2) {
             hasEmittedLowBatteryForCycle = false
         }

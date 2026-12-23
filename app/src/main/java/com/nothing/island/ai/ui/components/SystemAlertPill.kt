@@ -74,9 +74,11 @@ fun SystemAlertPill(
             Triple(color, text, "")
         }
         is IslandEvent.BatteryThresholdWarning -> {
-            val color = if (event.isCritical) NothingRed else AmberAlert
-            val title = if (event.isCritical) "Critical Battery" else "Low Battery"
-            Triple(color, title, "${event.batteryLevel}%")
+            when {
+                event.isChargeTargetReached -> Triple(Color(0xFF30D158), "Charge Target", "${event.batteryLevel}%")
+                event.isCritical -> Triple(NothingRed, "Critical Battery", "${event.batteryLevel}%")
+                else -> Triple(AmberAlert, "Low Battery", "${event.batteryLevel}%")
+            }
         }
         is IslandEvent.DeviceUnlocked -> {
             Triple(NothingWhite, "Unlocked", "")

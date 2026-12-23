@@ -182,6 +182,7 @@ data class BatteryPreferences(
     val reducedMotion: Boolean = false,
     val displayDurationMs: Long = 4500L,            // 2000ms to 10000ms
     val lowBatteryThreshold: Int = 20,              // 5% to 30%, default 20%
+    val chargeTargetAlertPercent: Int = 0,          // 0 (Off), 80, 90, 100
     val temperatureWarningEnabled: Boolean = true,
     val temperatureWarningThresholdC: Float = 45.0f,// 40.0°C to 50.0°C
     val autoExpandOnPlugged: Boolean = true,

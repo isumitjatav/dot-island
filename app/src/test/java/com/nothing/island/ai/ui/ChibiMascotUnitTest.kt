@@ -12,6 +12,7 @@ import com.nothing.island.ai.ui.components.computeIdlePatrolPose
 import com.nothing.island.ai.ui.components.resolveChibiState
 import com.nothing.island.ai.ui.components.resolveChibiVariant
 import com.nothing.island.ai.ui.components.resolveChibiZIndex
+import com.nothing.island.ai.ui.components.resolveIdleMotionDetail
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -100,13 +101,13 @@ class ChibiMascotUnitTest {
         assertTrue("Left shoulder sleep must stay left of cutout", sleepX <= -30f)
         assertTrue("Idle sleep Y must stay strictly below top capsule edge (y >= 0)", sleepY >= 0f)
 
-        // Midpoint of HOP_TO_RIGHT (6_000..7_200 -> 6_600ms) crosses x=0 directly over camera cutout
-        val (hopPhase, hopX, hopY) = computeIdlePatrolPose(6_600L)
+        // Midpoint of HOP_TO_RIGHT (10_000..11_500 -> 10_750ms) crosses x=0 over camera cutout
+        val (hopPhase, hopX, hopY) = computeIdlePatrolPose(10_750L)
         assertEquals(IdleCyclePhase.HOP_TO_RIGHT, hopPhase)
         assertTrue("Midpoint should pass center cutout zone", abs(hopX) <= 18f)
         assertTrue("Hop Y must stay strictly below top capsule border (y >= 0)", hopY >= 0f)
 
-        val (wavePhase, waveX, waveY) = computeIdlePatrolPose(8_000L)
+        val (wavePhase, waveX, waveY) = computeIdlePatrolPose(13_500L)
         assertEquals(IdleCyclePhase.WAVE_RIGHT, wavePhase)
         assertTrue("Right shoulder wave must stay right of cutout", waveX >= 30f)
         assertTrue("Right wave Y must stay strictly below top capsule edge", waveY >= 0f)
@@ -252,5 +253,58 @@ class ChibiMascotUnitTest {
         )
         assertTrue(waterdropSpec.heightDp >= 44f)
         assertTrue(waterdropSpec.widthDp >= 232f)
+    }
+
+    @Test
+    fun idlePatrol_walksAlongBottomRimAndResolvesFacingDirection() {
+        val midWalkRight = computeIdlePatrolPose(
+            cycleElapsedMs = 10_750L,
+            cutoutType = CutoutType.PUNCH_HOLE,
+        )
+        assertEquals(IdleCyclePhase.HOP_TO_RIGHT, midWalkRight.first)
+        // Bottom-rim walk stays grounded near restingY (15.5f) instead of flying up near y = 0
+        assertTrue(midWalkRight.third >= 13.5f)
+
+        val walkRightDetail = resolveIdleMotionDetail(
+            cycleElapsedMs = 10_750L,
+            patrolEnabled = true,
+            isOnHomeScreen = true,
+        )
+        assertEquals(1f, walkRightDetail.facingDir)
+        assertTrue(walkRightDetail.isWalking)
+        assertTrue(!walkRightDetail.isSitting)
+
+        val walkLeftDetail = resolveIdleMotionDetail(
+            cycleElapsedMs = 17_250L,
+            patrolEnabled = true,
+            isOnHomeScreen = true,
+        )
+        assertEquals(-1f, walkLeftDetail.facingDir)
+        assertTrue(walkLeftDetail.isWalking)
+        assertTrue(!walkLeftDetail.isSitting)
+
+        val sitRightDetail = resolveIdleMotionDetail(
+            cycleElapsedMs = 14_000L,
+            patrolEnabled = true,
+            isOnHomeScreen = true,
+        )
+        assertTrue(!sitRightDetail.isWalking)
+        assertTrue(sitRightDetail.isSitting)
+
+        val inAppSleepDetail = resolveIdleMotionDetail(
+            cycleElapsedMs = 10_750L,
+            patrolEnabled = true,
+            isOnHomeScreen = false,
+        )
+        assertTrue(!inAppSleepDetail.isWalking)
+        assertTrue(inAppSleepDetail.isSitting)
+
+        val perchedDetail = resolveIdleMotionDetail(
+            cycleElapsedMs = 10_750L,
+            patrolEnabled = false,
+            isOnHomeScreen = true,
+        )
+        assertTrue(!perchedDetail.isWalking)
+        assertTrue(perchedDetail.isSitting)
     }
 }

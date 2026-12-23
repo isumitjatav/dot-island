@@ -40,6 +40,12 @@ data class RawNotificationData(
     val channelId: String? = null,
     val isMessagingStyle: Boolean = false,
     val isStarredOrPriorityContact: Boolean = false,
+    val liveActivityKind: LiveActivityKind = LiveActivityKind.NONE,
+    val liveCompactLabel: String? = null,
+    val liveNavDirection: NavDirection = NavDirection.NONE,
+    val liveChronometerBaseMs: Long = 0L,
+    val liveIsCountDown: Boolean = false,
+    val liveUsesChronometer: Boolean = false,
 )
 
 /**
@@ -216,9 +222,10 @@ class NotificationFilter(
         }
 
         // 2.3 Ongoing / Foreground Service Notifications
-        // Active download/progress notifications are exempted from generic ongoing suppression!
+        // Active download/progress and live Timer/Stopwatch/Navigation notifications are exempted!
         val isProgressNotification = raw.hasProgress || raw.category == Notification.CATEGORY_PROGRESS
-        if (raw.isOngoing && !preferences.allowOngoingNotifications && !isProgressNotification) {
+        val isLiveActivity = raw.liveActivityKind != LiveActivityKind.NONE
+        if (raw.isOngoing && !preferences.allowOngoingNotifications && !isProgressNotification && !isLiveActivity) {
             Log.d(TAG, "CONFIGURABLE DROP: Ongoing notification from $pkg suppressed (key=$key)")
             return null
         }
@@ -311,8 +318,11 @@ class NotificationFilter(
             NotificationPreferences.MAX_DURATION_MS
         )
 
-        // Active downloads remain persistent (0L timeout) until completed, paused, or user dismissed
-        val effectiveTimeout = if (raw.progressState == DownloadProgressState.DOWNLOADING || raw.progressState == DownloadProgressState.INDETERMINATE) {
+        // Active downloads and live activities remain persistent (0L timeout) until stopped/completed
+        val effectiveTimeout = if (raw.progressState == DownloadProgressState.DOWNLOADING ||
+            raw.progressState == DownloadProgressState.INDETERMINATE ||
+            raw.liveActivityKind != LiveActivityKind.NONE
+        ) {
             0L
         } else {
             clampedDuration
@@ -340,6 +350,12 @@ class NotificationFilter(
             notificationPriority = raw.priority,
             isMessagingStyle = raw.isMessagingStyle,
             isStarredOrPriorityContact = raw.isStarredOrPriorityContact,
+            liveActivityKind = raw.liveActivityKind,
+            liveCompactLabel = raw.liveCompactLabel,
+            liveNavDirection = raw.liveNavDirection,
+            liveChronometerBaseMs = raw.liveChronometerBaseMs,
+            liveIsCountDown = raw.liveIsCountDown,
+            liveUsesChronometer = raw.liveUsesChronometer,
         )
     }
 
@@ -466,6 +482,20 @@ class NotificationFilter(
             null
         }
 
+        val usesChronometer = extras?.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false) ?: false
+        val isCountDown = extras?.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false) ?: false
+        val liveMeta = LiveActivityParser.parse(
+            packageName = sbn.packageName,
+            category = notification.category,
+            isOngoing = isOngoing,
+            title = title,
+            text = text,
+            subText = subText,
+            whenMs = notification.`when`,
+            usesChronometer = usesChronometer,
+            isCountDown = isCountDown,
+        )
+
         return RawNotificationData(
             key = sbn.key ?: "${sbn.packageName}_${sbn.id}",
             packageName = sbn.packageName,
@@ -490,6 +520,12 @@ class NotificationFilter(
             channelId = channelId,
             isMessagingStyle = isMessagingStyle,
             isStarredOrPriorityContact = isStarredOrPriorityContact,
+            liveActivityKind = liveMeta.kind,
+            liveCompactLabel = liveMeta.compactLabel,
+            liveNavDirection = liveMeta.navDirection,
+            liveChronometerBaseMs = liveMeta.chronometerBaseMs,
+            liveIsCountDown = liveMeta.isCountDown,
+            liveUsesChronometer = liveMeta.usesChronometer,
         )
     }
 

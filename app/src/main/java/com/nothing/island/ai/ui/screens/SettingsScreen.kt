@@ -151,6 +151,45 @@ fun SettingsScreen(
         )
     }
 
+    var backupStatusMessage by remember { mutableStateOf<String?>(null) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val json = com.nothing.island.ai.data.SettingsBackupManager.exportToJson(prefs, batteryPrefs)
+                context.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(json.toByteArray(Charsets.UTF_8))
+                }
+                backupStatusMessage = "Settings exported locally."
+            } catch (_: Exception) {
+                backupStatusMessage = "Could not export settings."
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val parsed = com.nothing.island.ai.data.SettingsBackupManager.parseFromJson(raw)
+                if (parsed != null) {
+                    coroutineScope.launch {
+                        preferencesRepository.applyBackup(parsed)
+                        backupStatusMessage = "Settings restored."
+                    }
+                } else {
+                    backupStatusMessage = "Invalid Dot Island backup file."
+                }
+            } catch (_: Exception) {
+                backupStatusMessage = "Could not read selected file."
+            }
+        }
+    }
+
     val contactsPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -733,6 +772,77 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
+        // 4.5 BACKUP & RESTORE
+        SectionHeader(title = "BACKUP & RESTORE")
+        Spacer(modifier = Modifier.height(6.dp))
+
+        IslandCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Export or restore your notch alignment, themes, companion, and toggles to a local JSON file.",
+                    color = appTheme.textSecondary,
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(appTheme.elevatedSurface)
+                            .border(1.dp, appTheme.divider, RoundedCornerShape(8.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                exportBackupLauncher.launch("dot-island-backup.json")
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "EXPORT JSON",
+                            color = appTheme.textPrimary,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(appTheme.accent)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                importBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "IMPORT JSON",
+                            color = appTheme.onAccent,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                backupStatusMessage?.let { statusMsg ->
+                    Text(
+                        text = statusMsg,
+                        color = appTheme.textSecondary,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
         // 5. VERSION & PRIVACY
         SectionHeader(title = "ABOUT DOT ISLAND")
         Spacer(modifier = Modifier.height(6.dp))
@@ -745,7 +855,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Dot Island v1.4.1",
+                        text = "Dot Island v1.4.2",
                         color = appTheme.textPrimary,
                         fontSize = 14.sp,
                         fontFamily = FontFamily.Monospace,

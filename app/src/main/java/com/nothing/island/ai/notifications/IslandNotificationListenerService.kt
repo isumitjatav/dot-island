@@ -757,8 +757,7 @@ class IslandNotificationListenerService : NotificationListenerService() {
                     return@launch
                 }
 
-                val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-                val isKeyguardLocked = keyguardManager?.isKeyguardLocked ?: false
+                val isKeyguardLocked = controller.syncKeyguardLockState()
 
                 // 3. Process through NotificationFilter (with channel importance & priority ranking)
                 val ranking = rankingMap?.let { map ->

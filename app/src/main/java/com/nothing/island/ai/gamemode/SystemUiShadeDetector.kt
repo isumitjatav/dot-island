@@ -64,6 +64,9 @@ object SystemUiShadeDetector {
         nowMs: Long = 0L,
         lastShadeClosedAtMs: Long = 0L,
         closeSettleDebounceMs: Long = DEFAULT_CLOSE_SETTLE_DEBOUNCE_MS,
+        windowChanges: Int = 0,
+        eventWindowId: Int = -1,
+        lastShadeWindowId: Int = -1,
     ): SystemShadeTransition {
         if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED
@@ -71,6 +74,26 @@ object SystemUiShadeDetector {
             return SystemShadeTransition.IGNORE
         }
         val pkg = eventPackage?.trim().orEmpty()
+        val clsLower = eventClassName?.trim()?.lowercase().orEmpty()
+        val textLower = eventText?.trim()?.lowercase().orEmpty()
+
+        // When the shade closes back onto an already-visible launcher or app on Nothing OS,
+        // Android often delivers TYPE_WINDOWS_CHANGED with null packageName instead of re-emitting
+        // TYPE_WINDOW_STATE_CHANGED for the underlying window.
+        if (eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED && isShadeCurrentlyOpen) {
+            val isShadeWindowRemoved =
+                (windowChanges and AccessibilityEvent.WINDOWS_CHANGE_REMOVED) != 0 &&
+                    (lastShadeWindowId <= 0 || eventWindowId <= 0 || eventWindowId == lastShadeWindowId)
+            val isFocusMovedAwayFromShade =
+                (windowChanges and (AccessibilityEvent.WINDOWS_CHANGE_FOCUSED or AccessibilityEvent.WINDOWS_CHANGE_ACTIVE)) != 0 &&
+                    lastShadeWindowId > 0 &&
+                    eventWindowId > 0 &&
+                    eventWindowId != lastShadeWindowId
+            if (isShadeWindowRemoved || isFocusMovedAwayFromShade) {
+                return SystemShadeTransition.SHADE_CLOSED
+            }
+        }
+
         if (pkg.isEmpty()) return SystemShadeTransition.IGNORE
 
         if (pkg == SYSTEM_UI_PACKAGE) {
@@ -87,13 +110,18 @@ object SystemUiShadeDetector {
             if (withinCloseSettleWindow) {
                 return SystemShadeTransition.IGNORE
             }
-            val clsLower = eventClassName?.trim()?.lowercase().orEmpty()
-            val textLower = eventText?.trim()?.lowercase().orEmpty()
+            val isShadeClass = SHADE_CLASS_KEYWORDS.any { clsLower.contains(it) }
+            val isShadeText = SHADE_TEXT_KEYWORDS.any { textLower.contains(it) }
+            if (isShadeCurrentlyOpen &&
+                !isShadeClass &&
+                !isShadeText &&
+                (clsLower.contains("collapsed") || clsLower.contains("statusbar"))
+            ) {
+                return SystemShadeTransition.SHADE_CLOSED
+            }
             if (IGNORED_SYSTEMUI_KEYWORDS.any { clsLower.contains(it) }) {
                 return SystemShadeTransition.IGNORE
             }
-            val isShadeClass = SHADE_CLASS_KEYWORDS.any { clsLower.contains(it) }
-            val isShadeText = SHADE_TEXT_KEYWORDS.any { textLower.contains(it) }
             if (isShadeClass || isShadeText) {
                 return SystemShadeTransition.SHADE_OPENED
             }

@@ -58,6 +58,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableFloatStateOf
@@ -365,7 +366,10 @@ fun IslandOverlayView(
     stateManager: IslandStateManager = IslandStateManager.getInstance(),
     onScreenshotResult: ((com.nothing.island.ai.gestures.ScreenshotActionResult) -> Unit)? = null,
     onPillBoundsChanged: (Int, Int, Int, Int) -> Unit = { _, _, _, _ -> },
-    onMascotBoundsChanged: (Int, Int, Int, Int) -> Unit = { _, _, _, _ -> }
+    onMascotBoundsChanged: (Int, Int, Int, Int) -> Unit = { _, _, _, _ -> },
+    isOnHomeScreen: Boolean = true,
+    isTorchOn: Boolean = false,
+    onToggleTorch: () -> Unit = {}
 ) {
     val isEarbudEvent = activeEvent is IslandEvent.BluetoothDeviceConnected ||
             activeEvent is IslandEvent.BluetoothDeviceDisconnected
@@ -494,8 +498,21 @@ fun IslandOverlayView(
         }
     }
 
+    var recentSwipeGlanceDir by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(recentSwipeGlanceDir) {
+        if (recentSwipeGlanceDir != 0f) {
+            kotlinx.coroutines.delay(1_200L)
+            recentSwipeGlanceDir = 0f
+        }
+    }
+
     val handleSwipeActivity: (SwipeDirection) -> Unit = remember(onSwipeActivity, handleCollapseWithAck) {
         { direction ->
+            if (direction == SwipeDirection.LEFT) {
+                recentSwipeGlanceDir = -1f
+            } else if (direction == SwipeDirection.RIGHT) {
+                recentSwipeGlanceDir = 1f
+            }
             if (direction == SwipeDirection.UP) {
                 handleCollapseWithAck()
             } else {
@@ -852,6 +869,10 @@ fun IslandOverlayView(
                         isCallRinging = activeEvent is IslandEvent.IncomingCallRinging,
                         notificationKey = activeNotification?.id,
                         reducedMotionEnabled = preferences.reducedMotionEnabled,
+                        holidaySantaHatEnabled = preferences.holidaySantaHatEnabled,
+                        patrolEnabled = preferences.mascotPatrolEnabled,
+                        isOnHomeScreen = isOnHomeScreen,
+                        recentSwipeDirection = recentSwipeGlanceDir,
                         cutoutType = preferences.cutoutType,
                         onMascotBoundsChanged = onMascotBoundsChanged,
                     )
@@ -935,6 +956,18 @@ fun IslandOverlayView(
                         }
                         else -> Unit
                     }
+                }
+
+                if (!isExpanded && preferences.holidaySnowfallEnabled) {
+                    com.nothing.island.ai.ui.components.HolidaySnowfallOverlay(
+                        isCompact = true,
+                        skipCenterCutout = !isDualPill,
+                        reducedMotionEnabled = preferences.reducedMotionEnabled,
+                        lightSurface = pillStyle.isLightSurface,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(20f),
+                    )
                 }
 
                 AnimatedContent(
@@ -1033,12 +1066,19 @@ fun IslandOverlayView(
                             }
                         } else if (isSystemAlertActive) {
                             // SYSTEM ALERT PILL (REQ-36, REQ-37, REQ-60, REQ-61, REQ-62, REQ-64, REQ-75)
+                            val activeTorch = (activeEvent as? IslandEvent.TorchStateChanged)?.isEnabled == true
                             SystemAlertPill(
                                 event = activeEvent!!,
                                 modifier = Modifier
                                     .width(220.dp)
                                     .height(maxOf(preferences.compactHeightDp, 36f).dp)
-                                    .clickable { onToggleExpand() }
+                                    .clickable {
+                                        if (activeTorch) {
+                                            onToggleTorch()
+                                        } else {
+                                            onToggleExpand()
+                                        }
+                                    }
                             )
                         } else if (activeNotification != null) {
                             // COMPACT NOTIFICATION PREVIEW (Milestone R6 Phase 3)
@@ -1053,6 +1093,7 @@ fun IslandOverlayView(
                                 onSwipeDismiss = if (notificationPreferences.swipeToDismissEnabled) {
                                     {
                                         Log.d("IslandTouch", "NotificationCompactView swiped -> dismiss event ${activeNotification.id}")
+                                        recentSwipeGlanceDir = 1f
                                         stateManager.acknowledgeLatestNotification()
                                         onDismissEvent(activeNotification.id)
                                     }
@@ -1218,8 +1259,37 @@ fun IslandOverlayView(
                                         onPressChange = { isPressed = it },
                                         onDragProgress = handleCompactDragProgress,
                                         onDragRelease = handleCompactDragRelease
-                                    )
-                            )
+                                    ),
+                                contentAlignment = Alignment.CenterEnd
+                            ) {
+                                if (isTorchOn && activeEvent == null && !currentTrack.isPlaying && !isChargingPillVisible) {
+                                    androidx.compose.foundation.layout.Row(
+                                        modifier = Modifier
+                                            .padding(end = 10.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { onToggleTorch() }
+                                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFFFC107))
+                                        )
+                                        Text(
+                                            text = "TORCH",
+                                            color = Color(0xFFFFC107),
+                                            fontSize = 8.5.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     } // end Box
                 } // end else (non-dual compact)
@@ -1375,6 +1445,8 @@ fun IslandOverlayView(
                         onSwipe = onSwipeActivity,
                         listState = dashboardListState,
                         isCameraCutoutEnabled = preferences.isCameraCutoutEnabled,
+                        holidaySnowfallEnabled = preferences.holidaySnowfallEnabled,
+                        reducedMotionEnabled = preferences.reducedMotionEnabled,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -1602,7 +1674,9 @@ fun DashboardCard(
     onSwipe: (SwipeDirection) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
-    isCameraCutoutEnabled: Boolean = false
+    isCameraCutoutEnabled: Boolean = false,
+    holidaySnowfallEnabled: Boolean = false,
+    reducedMotionEnabled: Boolean = false,
 ) {
     val cardShape = com.nothing.island.ai.ui.components.resolvedExpandedCardShape(
         isCameraCutoutEnabled = isCameraCutoutEnabled,
@@ -1640,6 +1714,15 @@ fun DashboardCard(
             showActiveGlyphDot = true,
         )
     ) {
+        if (holidaySnowfallEnabled) {
+            com.nothing.island.ai.ui.components.HolidaySnowfallOverlay(
+                isCompact = false,
+                skipCenterCutout = false,
+                reducedMotionEnabled = reducedMotionEnabled,
+                lightSurface = pillStyle.isLightSurface,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()

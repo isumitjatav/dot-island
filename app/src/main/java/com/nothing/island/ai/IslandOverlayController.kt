@@ -566,13 +566,35 @@ class IslandOverlayController private constructor(private val appContext: Contex
     private val keyguardManager = appContext.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
     val isKeyguardLockedFlow = MutableStateFlow(keyguardManager?.isKeyguardLocked ?: false)
 
-    private val keyguardReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            val locked = keyguardManager?.isKeyguardLocked ?: (intent?.action == Intent.ACTION_SCREEN_OFF)
-            Log.d(TAG, "Keyguard receiver: action=${intent?.action}, locked=$locked")
+    /**
+     * Synchronizes [isKeyguardLockedFlow] directly with the OS [KeyguardManager] so unlocked
+     * notification previews never get stuck masked after deferred or biometric unlock transitions.
+     */
+    fun syncKeyguardLockState(): Boolean {
+        val locked = keyguardManager?.isKeyguardLocked ?: false
+        if (isKeyguardLockedFlow.value != locked) {
             isKeyguardLockedFlow.value = locked
             if (locked) {
                 handleKeyguardLocked()
+            }
+        }
+        return locked
+    }
+
+    private val keyguardReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.action
+            val locked = keyguardManager?.isKeyguardLocked ?: (action == Intent.ACTION_SCREEN_OFF)
+            Log.d(TAG, "Keyguard receiver: action=$action, locked=$locked")
+            isKeyguardLockedFlow.value = locked
+            if (locked) {
+                handleKeyguardLocked()
+            }
+            if (isHiddenBySystemShade) {
+                setSystemShadeHidden(false)
+            }
+            if (action == Intent.ACTION_USER_PRESENT || action == Intent.ACTION_SCREEN_ON) {
+                mainHandler.postDelayed({ syncKeyguardLockState() }, 350L)
             }
         }
     }
@@ -589,8 +611,9 @@ class IslandOverlayController private constructor(private val appContext: Contex
         isKeyguardLockedFlow,
         preferencesRepository.liveNotificationPreferences
     ) { rawHistory, isLocked, notifPrefs ->
+        val effectiveLocked = isLocked && (keyguardManager?.isKeyguardLocked ?: true)
         rawHistory.mapNotNull { entry ->
-            entry.toPrivacySafePresentation(isKeyguardLocked = isLocked, preferences = notifPrefs)
+            entry.toPrivacySafePresentation(isKeyguardLocked = effectiveLocked, preferences = notifPrefs)
         }
     }.stateIn(controllerLifecycleScope, SharingStarted.Eagerly, emptyList())
 
@@ -823,6 +846,9 @@ class IslandOverlayController private constructor(private val appContext: Contex
     var currentForegroundPackage: String? = null
         private set
 
+    private val _isOnHomeScreenFlow = MutableStateFlow(true)
+    val isOnHomeScreenFlow: StateFlow<Boolean> = _isOnHomeScreenFlow.asStateFlow()
+
     var currentOrientation: Int = appContext.resources.configuration.orientation
         private set
 
@@ -869,8 +895,18 @@ class IslandOverlayController private constructor(private val appContext: Contex
         }
     }
 
+    private val _isTorchEnabledFlow = MutableStateFlow(false)
+    val isTorchEnabledFlow: StateFlow<Boolean> = _isTorchEnabledFlow.asStateFlow()
+
     val torchHandler = TorchCallbackHandler(appContext) { event ->
+        if (event is IslandEvent.TorchStateChanged) {
+            _isTorchEnabledFlow.value = event.isEnabled
+        }
         if (shouldEmitSystemEvent(event)) eventEngine.emit(event)
+    }
+
+    fun toggleTorch() {
+        torchHandler.toggleTorch()
     }
     val networkHandler = NetworkCallbackHandler(appContext) { event ->
         if (shouldEmitSystemEvent(event)) eventEngine.emit(event)
@@ -1137,7 +1173,8 @@ class IslandOverlayController private constructor(private val appContext: Contex
                     while (isActive) {
                         delay(2000L)
                         try {
-                            if (preferencesRepository.livePreferences.value.autoHideInGames && usm != null) {
+                            val livePrefs = preferencesRepository.livePreferences.value
+                            if ((livePrefs.autoHideInGames || livePrefs.mascotEnabled) && usm != null) {
                                 val time = System.currentTimeMillis()
                                 val events = usm.queryEvents(time - 5000L, time)
                                 var lastPkg: String? = null
@@ -1204,6 +1241,8 @@ class IslandOverlayController private constructor(private val appContext: Contex
                         val history by projectedHistory.collectAsState()
                         val undoState by historyRepository.pendingUndoFlow.collectAsState()
                         val activeInterface by activitySwitcher.currentInterface.collectAsState()
+                        val isOnHomeScreen by isOnHomeScreenFlow.collectAsState()
+                        val isTorchOn by isTorchEnabledFlow.collectAsState()
                         val signatureTheme = remember(prefs.presetName) {
                             com.nothing.island.ai.ui.theme.IslandSignatureTheme.resolve(prefs.presetName)
                         }
@@ -1227,6 +1266,9 @@ class IslandOverlayController private constructor(private val appContext: Contex
                             selectedNotificationKey = masterState.selectedNotificationKey,
                             activeUndo = undoState,
                             activitySwitcherInterface = activeInterface,
+                            isOnHomeScreen = isOnHomeScreen,
+                            isTorchOn = isTorchOn,
+                            onToggleTorch = { toggleTorch() },
                             onSelectHistoricalNotification = { key ->
                                 selectHistoricalNotification(key)
                             },
@@ -1558,7 +1600,8 @@ class IslandOverlayController private constructor(private val appContext: Contex
                     while (isActive) {
                         delay(2000L)
                         try {
-                            if (preferencesRepository.livePreferences.value.autoHideInGames && usm != null) {
+                            val livePrefs = preferencesRepository.livePreferences.value
+                            if ((livePrefs.autoHideInGames || livePrefs.mascotEnabled) && usm != null) {
                                 val time = System.currentTimeMillis()
                                 val events = usm.queryEvents(time - 5000L, time)
                                 var lastPkg: String? = null
@@ -1625,6 +1668,8 @@ class IslandOverlayController private constructor(private val appContext: Contex
                         val history by projectedHistory.collectAsState()
                         val undoState by historyRepository.pendingUndoFlow.collectAsState()
                         val activeInterface by activitySwitcher.currentInterface.collectAsState()
+                        val isOnHomeScreen by isOnHomeScreenFlow.collectAsState()
+                        val isTorchOn by isTorchEnabledFlow.collectAsState()
                         val signatureTheme = remember(prefs.presetName) {
                             com.nothing.island.ai.ui.theme.IslandSignatureTheme.resolve(prefs.presetName)
                         }
@@ -1648,6 +1693,9 @@ class IslandOverlayController private constructor(private val appContext: Contex
                             selectedNotificationKey = masterState.selectedNotificationKey,
                             activeUndo = undoState,
                             activitySwitcherInterface = activeInterface,
+                            isOnHomeScreen = isOnHomeScreen,
+                            isTorchOn = isTorchOn,
+                            onToggleTorch = { toggleTorch() },
                             onSelectHistoricalNotification = { key ->
                                 selectHistoricalNotification(key)
                             },
@@ -1878,6 +1926,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
      * Expands overlay into State A: Normal Dashboard (Time, Date, Weather, Recent Previews).
      */
     fun expandDashboard() {
+        syncKeyguardLockState()
         mainHandler.post {
             autoExpandJob?.cancel()
             activitySwitcher.navigateTo(IslandInterface.DASHBOARD)
@@ -1889,6 +1938,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
      * Expands overlay into State B: Notification-Focused View (Notification details, actions; strictly NO clock/weather).
      */
     fun expandNotificationFocused() {
+        syncKeyguardLockState()
         mainHandler.post {
             autoExpandJob?.cancel()
             stateManager.onNotificationViewExpanded()
@@ -1903,6 +1953,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
      * never race with asynchronous main-thread posting.
      */
     private fun expandNotificationFocusedAuto() {
+        syncKeyguardLockState()
         stateManager.onNotificationViewExpanded()
         repository.expandNotificationFocused(auto = true)
         mainHandler.post {
@@ -2428,6 +2479,11 @@ class IslandOverlayController private constructor(private val appContext: Contex
         if (GameModeDetector.isTransientSystemWindow(packageName)) return
         val pkgChanged = currentForegroundPackage != packageName
         currentForegroundPackage = packageName
+        _isOnHomeScreenFlow.value =
+            packageName == appContext.packageName || gameModeDetector.isLauncher(packageName)
+        if (isHiddenBySystemShade && packageName != "com.android.systemui") {
+            setSystemShadeHidden(false)
+        }
         val sysGame = readNothingGameModeSetting()
         val sysChanged = sysGame != isNothingSystemGameMode
         isNothingSystemGameMode = sysGame
@@ -2957,6 +3013,7 @@ class IslandOverlayController private constructor(private val appContext: Contex
             isHiddenBySystemShade = false
             isHiddenByGameMode = false
             currentForegroundPackage = null
+            _isOnHomeScreenFlow.value = true
             isAttached = false
             isOverlayActive = false
         }

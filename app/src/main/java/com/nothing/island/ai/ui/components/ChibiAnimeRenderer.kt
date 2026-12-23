@@ -59,6 +59,9 @@ internal fun DrawScope.drawChibiAnimeCharacter(
     rightArmDeg: Float,
     heartProgress: Float,
     reducedMotion: Boolean,
+    facingDir: Float = 0f,
+    isWalking: Boolean = false,
+    isSitting: Boolean = false,
 ) {
     val w = size.width
     val h = size.height
@@ -100,20 +103,22 @@ internal fun DrawScope.drawChibiAnimeCharacter(
         drawCircle(color = pal.accent, radius = w * 0.065f, center = Offset(tailCenter.x + w * 0.04f, tailCenter.y - w * 0.03f))
     }
 
-    // 2. Stubby chibi feet
+    // 2. Stubby chibi feet (alternating stride when walking, seated tuck when resting)
     val legSwing = when {
         state == ChibiState.NOTIFICATION && notifPhase == NotifMascotPhase.HANG && !reducedMotion ->
             sin(beatRad * 2f) * (w * 0.05f)
-        state == ChibiState.IDLE && (idlePhase == IdleCyclePhase.HOP_TO_RIGHT || idlePhase == IdleCyclePhase.HOP_TO_LEFT) && !reducedMotion ->
-            sin(beatRad * 3f) * (w * 0.04f)
+        isWalking && !reducedMotion ->
+            sin(beatRad * 4f) * (w * 0.075f)
         else -> 0f
     }
-    val footY = h * 0.88f
+    val leftFootLift = if (isWalking && !reducedMotion) (-sin(beatRad * 4f)).coerceAtLeast(0f) * h * 0.045f else 0f
+    val rightFootLift = if (isWalking && !reducedMotion) (sin(beatRad * 4f)).coerceAtLeast(0f) * h * 0.045f else 0f
+    val footY = if (isSitting) h * 0.85f else h * 0.88f
     val footR = w * 0.065f
-    drawCircle(pal.outfitFill, radius = footR, center = Offset(cx - w * 0.11f + legSwing, footY))
-    drawCircle(pal.rimLight, radius = footR, center = Offset(cx - w * 0.11f + legSwing, footY), style = rimStroke)
-    drawCircle(pal.outfitFill, radius = footR, center = Offset(cx + w * 0.11f - legSwing, footY))
-    drawCircle(pal.rimLight, radius = footR, center = Offset(cx + w * 0.11f - legSwing, footY), style = rimStroke)
+    drawCircle(pal.outfitFill, radius = footR, center = Offset(cx - w * 0.11f + legSwing, footY - leftFootLift))
+    drawCircle(pal.rimLight, radius = footR, center = Offset(cx - w * 0.11f + legSwing, footY - leftFootLift), style = rimStroke)
+    drawCircle(pal.outfitFill, radius = footR, center = Offset(cx + w * 0.11f - legSwing, footY - rightFootLift))
+    drawCircle(pal.rimLight, radius = footR, center = Offset(cx + w * 0.11f - legSwing, footY - rightFootLift), style = rimStroke)
 
     // 3. Compact rounded torso & collar (~22% height)
     val torsoW = w * 0.34f
@@ -194,11 +199,12 @@ internal fun DrawScope.drawChibiAnimeCharacter(
     // 6. Expressive minimalist eyes (`• •`, blink `- -`, music `^ ^`, charge `> <`, sleep `- -`)
     val eyeY = headCenter.y + headRy * 0.16f
     val eyeSpread = headRx * 0.36f
+    val gazeCx = cx + facingDir.coerceIn(-1f, 1f) * headRx * 0.14f
     drawChibiEyesAndMouth(
         variant = variant,
         state = state,
         idlePhase = idlePhase,
-        cx = cx,
+        cx = gazeCx,
         eyeY = eyeY,
         eyeSpread = eyeSpread,
         headRx = headRx,
