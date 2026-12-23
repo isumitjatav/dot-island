@@ -130,6 +130,31 @@ class MediaSessionTracker(
             return wasStopped != isStopped
         }
 
+        /**
+         * Resolves the anchor update against [previous] so same-track loop resets or fresh
+         * `STATE_PLAYING` updates always advance [MediaTrackState.lastPositionUpdateTime]
+         * monotonically and update [StateFlow] observers without requiring metadata changes.
+         */
+        internal fun resolveTrackAnchorUpdate(
+            previous: MediaTrackState?,
+            incoming: MediaTrackState,
+        ): MediaTrackState {
+            if (previous == null || !incoming.isSameTrack(previous)) return incoming
+            val wrappedBackward = incoming.currentPositionMs < previous.currentPositionMs
+            val anchorTimestamp = if (incoming.lastPositionUpdateTime <= previous.lastPositionUpdateTime &&
+                (incoming.isPlaying || wrappedBackward)
+            ) {
+                previous.lastPositionUpdateTime + 1L
+            } else {
+                incoming.lastPositionUpdateTime
+            }
+            return if (anchorTimestamp != incoming.lastPositionUpdateTime) {
+                incoming.copy(lastPositionUpdateTime = anchorTimestamp)
+            } else {
+                incoming
+            }
+        }
+
         internal fun resolveMediaLaunchIntentWith(
             packageName: String,
             lookupLaunchIntent: (String) -> Intent?,
@@ -214,6 +239,35 @@ class MediaSessionTracker(
     private var lastResumableController: MediaController? = null
     private var activeControllerCompat: MediaControllerCompat? = null
     private var lastKnownValidTrack: MediaTrackState? = null
+    private var endRecheckCount: Int = 0
+    private val endOfTrackRecheckRunnable = Runnable {
+        if (activeController != null) {
+            updateFromActiveController()
+        }
+    }
+
+    private fun cancelEndOfTrackRecheck() {
+        mainHandler.removeCallbacks(endOfTrackRecheckRunnable)
+        endRecheckCount = 0
+    }
+
+    private fun scheduleEndOfTrackRecheck(state: MediaTrackState) {
+        mainHandler.removeCallbacks(endOfTrackRecheckRunnable)
+        if (!state.isPlaying || state.durationMs <= 0L) {
+            endRecheckCount = 0
+            return
+        }
+        val speed = if (state.playbackSpeed > 0f) state.playbackSpeed else 1.0f
+        val remainingMs = (state.durationMs - state.currentPositionMs).coerceAtLeast(0L)
+        if (remainingMs > 0L) {
+            endRecheckCount = 0
+            val delayMs = ((remainingMs / speed.coerceAtLeast(0.25f)).toLong() + 350L).coerceIn(250L, 3_600_000L)
+            mainHandler.postDelayed(endOfTrackRecheckRunnable, delayMs)
+        } else if (endRecheckCount < 3) {
+            endRecheckCount++
+            mainHandler.postDelayed(endOfTrackRecheckRunnable, 500L)
+        }
+    }
 
     private val resumableDestroyCallback = object : MediaController.Callback() {
         override fun onSessionDestroyed() {
@@ -472,12 +526,13 @@ class MediaSessionTracker(
         }
 
         val previous = _currentTrack.value
-        val trackChanged = !updatedState.isSameTrack(previous)
+        val resolvedState = resolveTrackAnchorUpdate(previous = previous, incoming = updatedState)
 
-        _currentTrack.value = updatedState
-        lastKnownValidTrack = updatedState
+        _currentTrack.value = resolvedState
+        lastKnownValidTrack = resolvedState
+        scheduleEndOfTrackRecheck(resolvedState)
 
-        if (!shouldEmitMediaPlaybackEvent(previous = previous, current = updatedState)) {
+        if (!shouldEmitMediaPlaybackEvent(previous = previous, current = resolvedState)) {
             return
         }
 
@@ -524,6 +579,7 @@ class MediaSessionTracker(
      * Reverts to honest standby state with last-known track information.
      */
     private fun setStandbyState() {
+        cancelEndOfTrackRecheck()
         val last = lastKnownValidTrack
         val standbyState = if (last != null) {
             last.copy(
@@ -718,6 +774,7 @@ class MediaSessionTracker(
 
     fun release() {
         try {
+            cancelEndOfTrackRecheck()
             activeController?.unregisterCallback(controllerCallback)
             activeControllerCompat?.unregisterCallback(controllerCompatCallback)
             activeController = null

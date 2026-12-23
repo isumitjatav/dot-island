@@ -153,13 +153,23 @@ fun MusicExpandedView(
     val swipeThresholdPx = 40f
 
     // Live position interpolation
-    var currentSeekPosition by remember(trackState.currentPositionMs, trackState.isPlaying) {
-        mutableLongStateOf(trackState.currentPositionMs)
+    var currentSeekPosition by remember(
+        trackState.currentPositionMs,
+        trackState.lastPositionUpdateTime,
+        trackState.durationMs,
+        trackState.isPlaying,
+    ) {
+        mutableLongStateOf(trackState.computeCurrentPosition())
     }
     var isUserScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(trackState.isPlaying, trackState.lastPositionUpdateTime) {
+    LaunchedEffect(
+        trackState.isPlaying,
+        trackState.lastPositionUpdateTime,
+        trackState.currentPositionMs,
+        trackState.durationMs,
+    ) {
         if (trackState.isPlaying && !isUserScrubbing) {
             while (true) {
                 currentSeekPosition = trackState.computeCurrentPosition()

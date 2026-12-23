@@ -3,14 +3,14 @@
 **Floating capsule, live call controls, and pixel companions for Android. 100% offline, zero internet permissions.**
 
 [![Live Website](https://img.shields.io/badge/Live_Site-GitHub_Pages-d71921?style=for-the-badge)](https://isumitjatav.github.io/dot-island/)
-[![Download Latest APK](https://img.shields.io/badge/Download-v1.4.0_APK-111111?style=for-the-badge&logo=android)](https://github.com/isumitjatav/dot-island/releases/latest)
+[![Download Latest APK](https://img.shields.io/badge/Download-v1.4.1_APK-111111?style=for-the-badge&logo=android)](https://github.com/isumitjatav/dot-island/releases/latest)
 [![Obtainium](https://img.shields.io/badge/Track_Updates-Obtainium-111111?style=for-the-badge)](https://obtainium.imranr.dev/)
 [![Privacy](https://img.shields.io/badge/Privacy-100%25_Offline_%2F_No_INTERNET-00c853?style=for-the-badge)](https://isumitjatav.github.io/dot-island/privacy.html)
 [![License: MIT](https://img.shields.io/badge/License-MIT-262629?style=for-the-badge)](LICENSE)
 
 Dot Island turns the camera cutout on Android 10+ devices into a compact overlay pill for active calls, media playback, charging status, Bluetooth peripherals, and pixel companions. Everything runs locally on-device with no network permissions (`android.permission.INTERNET` is absent from the release manifest).
 
-→ **[Explore the Interactive Live Site](https://isumitjatav.github.io/dot-island/)** · **[Download DotIsland-v1.4.0.apk](https://github.com/isumitjatav/dot-island/releases/latest)** · **Auto-Update via [Obtainium](https://obtainium.imranr.dev/)** (`https://github.com/isumitjatav/dot-island`)
+→ **[Explore the Interactive Live Site](https://isumitjatav.github.io/dot-island/)** · **[Download DotIsland-v1.4.1.apk](https://github.com/isumitjatav/dot-island/releases/latest)** · **Auto-Update via [Obtainium](https://obtainium.imranr.dev/)** (`https://github.com/isumitjatav/dot-island`)
 
 ---
 
@@ -78,7 +78,7 @@ Dot Island turns the camera cutout on Android 10+ devices into a compact overlay
 
 ## 3-Step Installation & Setup
 
-1. **Download Signed APK (or Track in Obtainium):** Grab `DotIsland-v1.4.0.apk` from the **[Latest GitHub Release](https://github.com/isumitjatav/dot-island/releases/latest)**, or paste `https://github.com/isumitjatav/dot-island` into **[Obtainium](https://obtainium.imranr.dev/)** for automatic release tracking.
+1. **Download Signed APK (or Track in Obtainium):** Grab `DotIsland-v1.4.1.apk` from the **[Latest GitHub Release](https://github.com/isumitjatav/dot-island/releases/latest)**, or paste `https://github.com/isumitjatav/dot-island` into **[Obtainium](https://obtainium.imranr.dev/)** for automatic release tracking.
 2. **Grant Core Permissions:** Allow installation from your browser, open **Dot Island**, and enable **Display over other apps** and **Notification access** *(on Android 13+, if restricted, open **App info → ⋮ → Allow restricted settings**; optional: Accessibility, Phone/Call Log, Contacts, or Microphone permissions for caller lookup, dialing, and call recording)*.
 3. **Calibrate & Start:** Use Home, **Settings**, or **Studios → Geometry Calibration** to pick **Punch-Hole** or **Waterdrop**, toggle **Expanded Card U-Notch** if needed, and tap **Start Dot Island**.
 
@@ -97,7 +97,7 @@ adb shell pm grant com.nothing.island.ai android.permission.WRITE_SECURE_SETTING
 ## Tech Stack & Verification
 
 - **Stack:** Kotlin, Jetpack Compose (`BOM 2024.12.01`), Material 3, AMOLED dot-matrix design tokens (`#000000` / `#111111` / `#FFFFFF` / `#D71921`), `minSdk 29` (Android 10+), `targetSdk 36`.
-- **Tests:** **468/468** JVM unit tests passing across **50** suites (`.\gradlew.bat testDebugUnitTest` / `./gradlew testDebugUnitTest`) + signed release build (`.\gradlew.bat assembleRelease`).
+- **Tests:** **469/469** JVM unit tests passing across **50** suites (`.\gradlew.bat testDebugUnitTest` / `./gradlew testDebugUnitTest`) + signed release build (`.\gradlew.bat assembleRelease`).
 - **Verify Zero-Internet Manifest:**
   ```powershell
   apkanalyzer manifest permissions app\build\outputs\apk\release\app-release.apk

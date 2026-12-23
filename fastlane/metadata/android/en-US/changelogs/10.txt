@@ -1,0 +1,3 @@
+- Fix Music compact pill & expanded scrubber getting stuck at 100% when the same track loops on Repeat-One
+- Advance media position anchors monotonically on PlaybackState updates and re-sync at track end
+- Add unit tests for same-track loop reset behavior (469/469 tests passing)

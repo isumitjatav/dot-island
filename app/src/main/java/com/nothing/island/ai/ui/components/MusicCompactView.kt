@@ -25,7 +25,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -74,41 +73,43 @@ fun MusicCompactView(
     var totalDrag by remember { mutableFloatStateOf(0f) }
     val swipeThresholdPx = 35f
 
-    val latestPositionMs by rememberUpdatedState(trackState.currentPositionMs)
-    val latestSpeed by rememberUpdatedState(trackState.playbackSpeed)
-
-    var liveProgress by remember(trackState.packageName, trackState.trackTitle, trackState.durationMs, trackState.isPlaying) {
-        val initialPos = if (trackState.durationMs > 0L) {
-            trackState.currentPositionMs.coerceIn(0L, trackState.durationMs)
-        } else 0L
-        mutableFloatStateOf(
-            if (trackState.durationMs > 0L) (initialPos.toFloat() / trackState.durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-        )
+    var liveProgress by remember(
+        trackState.packageName,
+        trackState.trackTitle,
+        trackState.durationMs,
+        trackState.isPlaying,
+        trackState.currentPositionMs,
+        trackState.lastPositionUpdateTime,
+        trackState.playbackSpeed,
+    ) {
+        mutableFloatStateOf(trackState.progressFraction())
     }
 
-    LaunchedEffect(trackState.packageName, trackState.trackTitle, trackState.isPlaying, trackState.durationMs) {
+    LaunchedEffect(
+        trackState.packageName,
+        trackState.trackTitle,
+        trackState.isPlaying,
+        trackState.durationMs,
+        trackState.currentPositionMs,
+        trackState.lastPositionUpdateTime,
+        trackState.playbackSpeed,
+    ) {
         if (trackState.isPlaying && trackState.durationMs > 0L) {
-            val basePositionMs = latestPositionMs
+            val basePositionMs = trackState.computeCurrentPosition()
             val durationMs = trackState.durationMs
-            val playbackSpeed = if (latestSpeed > 0f) latestSpeed else 1.0f
+            val playbackSpeed = if (trackState.playbackSpeed > 0f) trackState.playbackSpeed else 1.0f
             val startRealtime = SystemClock.elapsedRealtime()
+            liveProgress = (basePositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
 
             while (true) {
                 withFrameNanos { _ ->
                     val elapsedMs = ((SystemClock.elapsedRealtime() - startRealtime) * playbackSpeed).toLong()
                     val livePositionMs = (basePositionMs + elapsedMs).coerceIn(0L, durationMs)
-                    val fraction = if (durationMs > 0L) {
-                        (livePositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                    } else 0f
-                    liveProgress = fraction
+                    liveProgress = (livePositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
                 }
             }
         } else {
-            liveProgress = if (trackState.durationMs > 0L) {
-                (latestPositionMs.toFloat() / trackState.durationMs.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
+            liveProgress = trackState.progressFraction()
         }
     }
 

@@ -320,4 +320,44 @@ class MediaR7BatchUnitTest {
         val nextTrack = base.copy(trackTitle = "Wait")
         assertTrue(MediaSessionTracker.shouldEmitMediaPlaybackEvent(base, nextTrack))
     }
+
+    @Test
+    fun testSameTrackRepeatOneLoop_resetsAnchorAndProgressFractionCleanly() {
+        val baseTime = 2_000_000L
+        val endOfPass = MediaTrackState(
+            sessionId = "s_loop",
+            packageName = "com.spotify.music",
+            appDisplayName = "Spotify",
+            trackTitle = "Repeat Track",
+            artistName = "Artist",
+            albumName = "Album",
+            isPlaying = true,
+            playbackState = android.media.session.PlaybackState.STATE_PLAYING,
+            durationMs = 180_000L,
+            currentPositionMs = 180_000L,
+            playbackSpeed = 1.0f,
+            lastPositionUpdateTime = baseTime,
+            repeatMode = 1, // REPEAT_MODE_ONE
+        )
+        assertEquals(1.0f, endOfPass.progressFraction(nowMs = baseTime), 0.001f)
+
+        // Same track wraps back to 0ms while still playing (even if wall clock stayed within same ms)
+        val loopedStart = endOfPass.copy(
+            currentPositionMs = 0L,
+            lastPositionUpdateTime = baseTime,
+        )
+        val resolvedLoop = MediaSessionTracker.resolveTrackAnchorUpdate(
+            previous = endOfPass,
+            incoming = loopedStart,
+        )
+
+        assertTrue("Anchor timestamp must advance monotonically on same-track loop", resolvedLoop.lastPositionUpdateTime > endOfPass.lastPositionUpdateTime)
+        assertEquals(0L, resolvedLoop.currentPositionMs)
+        assertEquals(0.0f, resolvedLoop.progressFraction(nowMs = resolvedLoop.lastPositionUpdateTime), 0.001f)
+        // Progress advances smoothly from 0% -> 50% -> 100% on the new pass
+        assertEquals(0.5f, resolvedLoop.progressFraction(nowMs = resolvedLoop.lastPositionUpdateTime + 90_000L), 0.001f)
+        assertEquals(1.0f, resolvedLoop.progressFraction(nowMs = resolvedLoop.lastPositionUpdateTime + 180_000L), 0.001f)
+        // Pure same-track loop should not spam IslandEventEngine auto-expansion
+        assertFalse(MediaSessionTracker.shouldEmitMediaPlaybackEvent(endOfPass, resolvedLoop))
+    }
 }
