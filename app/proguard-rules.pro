@@ -1,9 +1,10 @@
 # Nothing Island ProGuard / R8 Rules
 
-# Strip verbose/debug logs in release builds
+# Strip verbose/debug/info logs in release builds
 -assumenosideeffects class android.util.Log {
     public static int v(...);
     public static int d(...);
+    public static int i(...);
 }
 
 # Preserve manifest entry points and annotated reflection targets

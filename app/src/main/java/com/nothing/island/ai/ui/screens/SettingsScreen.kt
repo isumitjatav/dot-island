@@ -174,15 +174,30 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             try {
-                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val parsed = com.nothing.island.ai.data.SettingsBackupManager.parseFromJson(raw)
-                if (parsed != null) {
-                    coroutineScope.launch {
-                        preferencesRepository.applyBackup(parsed)
-                        backupStatusMessage = "Settings restored."
+                val maxBackupBytes = 256 * 1024
+                val boundedBytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    val buffer = ByteArray(maxBackupBytes + 1)
+                    var totalRead = 0
+                    while (totalRead < buffer.size) {
+                        val n = stream.read(buffer, totalRead, buffer.size - totalRead)
+                        if (n <= 0) break
+                        totalRead += n
                     }
+                    if (totalRead > maxBackupBytes) null else buffer.copyOf(totalRead)
+                }
+                if (boundedBytes == null) {
+                    backupStatusMessage = "Backup file is too large or unreadable (max 256 KB)."
                 } else {
-                    backupStatusMessage = "Invalid Dot Island backup file."
+                    val raw = String(boundedBytes, Charsets.UTF_8)
+                    val parsed = com.nothing.island.ai.data.SettingsBackupManager.parseFromJson(raw)
+                    if (parsed != null) {
+                        coroutineScope.launch {
+                            preferencesRepository.applyBackup(parsed)
+                            backupStatusMessage = "Settings restored."
+                        }
+                    } else {
+                        backupStatusMessage = "Invalid Dot Island backup file."
+                    }
                 }
             } catch (_: Exception) {
                 backupStatusMessage = "Could not read selected file."

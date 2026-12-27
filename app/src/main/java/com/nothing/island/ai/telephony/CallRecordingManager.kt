@@ -672,7 +672,7 @@ object CallRecordingManager {
             )
             startPlaybackTicker()
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to play recording ${clip.displayName}", e)
+            Log.w(TAG, "Failed to play recording clip (contentUri=${!clip.contentUriString.isNullOrBlank()})", e)
             runCatching { player.release() }
             stopPlayback()
         }
@@ -924,7 +924,11 @@ object CallRecordingManager {
         }.getOrNull()
         if (keystoreKey != null) return keystoreKey
 
-        // Deterministic app-scoped fallback for non-Android JVM unit test environments
+        // Deterministic fallback strictly for non-Android JVM unit tests; fail closed on Android devices.
+        val isJvmUnitTest = Build.FINGERPRINT == null
+        if (!isJvmUnitTest) {
+            throw IllegalStateException("AndroidKeyStore unavailable for call recording metadata")
+        }
         val seed = "${context.filesDir.absolutePath}::dot_island_call_rec_meta_v1".toByteArray(Charsets.UTF_8)
         val digest = MessageDigest.getInstance("SHA-256").digest(seed)
         return SecretKeySpec(digest, "AES")

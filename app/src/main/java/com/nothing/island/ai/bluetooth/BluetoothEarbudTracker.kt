@@ -200,11 +200,12 @@ class AndroidBluetoothPlatformBridge(private val context: Context) : BluetoothPl
             addAction(EarbudBatteryParser.ACTION_BATTERY_LEVEL_CHANGED)
         }
         runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
-            } else {
-                context.registerReceiver(receiver, filter)
-            }
+            ContextCompat.registerReceiver(
+                context,
+                receiver,
+                filter,
+                ContextCompat.RECEIVER_EXPORTED,
+            )
         }.onFailure { e ->
             Log.w(TAG, "Failed to register Bluetooth receiver", e)
         }
@@ -370,6 +371,15 @@ class BluetoothEarbudTracker(
     @SuppressLint("MissingPermission")
     internal fun handleIntent(intent: Intent?) {
         val action = intent?.action ?: return
+        val allowedActions = setOf(
+            BluetoothAdapter.ACTION_STATE_CHANGED,
+            BluetoothDevice.ACTION_ACL_CONNECTED,
+            BluetoothDevice.ACTION_ACL_DISCONNECTED,
+            BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED,
+            BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED,
+            EarbudBatteryParser.ACTION_BATTERY_LEVEL_CHANGED,
+        )
+        if (action !in allowedActions) return
         if (!bridge.hasConnectPermission()) {
             _isPermissionMissing.value = true
             return
@@ -394,7 +404,7 @@ class BluetoothEarbudTracker(
 
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                 val device = extractDevice(intent) ?: return
-                val address = runCatching { device.address }.getOrNull() ?: return
+                val address = runCatching { device.address }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
                 val bridgeImpl = bridge as? AndroidBluetoothPlatformBridge
                 val name = bridgeImpl?.resolveDeviceName(device, address) ?: runCatching { device.name }.getOrNull()
                 onDeviceDisconnected(address = address, nameFallback = name)
@@ -403,12 +413,13 @@ class BluetoothEarbudTracker(
             BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED,
             BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED -> {
                 val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_DISCONNECTED)
+                if (state != BluetoothProfile.STATE_CONNECTED && state != BluetoothProfile.STATE_DISCONNECTED) return
                 val device = extractDevice(intent) ?: return
                 if (state == BluetoothProfile.STATE_CONNECTED) {
                     val snapshot = buildSnapshotFromIntent(device, isAudioActive = true)
                     if (snapshot != null) onDeviceConnected(snapshot)
-                } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
-                    val address = runCatching { device.address }.getOrNull() ?: return
+                } else {
+                    val address = runCatching { device.address }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
                     val bridgeImpl = bridge as? AndroidBluetoothPlatformBridge
                     val name = bridgeImpl?.resolveDeviceName(device, address) ?: runCatching { device.name }.getOrNull()
                     onDeviceDisconnected(address = address, nameFallback = name)
@@ -417,8 +428,9 @@ class BluetoothEarbudTracker(
 
             EarbudBatteryParser.ACTION_BATTERY_LEVEL_CHANGED -> {
                 val device = extractDevice(intent) ?: return
-                val address = runCatching { device.address }.getOrNull() ?: return
+                val address = runCatching { device.address }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
                 val rawLevel = intent.getIntExtra(EarbudBatteryParser.EXTRA_BATTERY_LEVEL, -1)
+                if (rawLevel !in 0..100) return
                 val bridgeImpl = bridge as? AndroidBluetoothPlatformBridge
                 val name = bridgeImpl?.resolveDeviceName(device, address) ?: runCatching { device.name }.getOrNull()
                 onBatteryUpdated(

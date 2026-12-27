@@ -126,23 +126,27 @@ class IslandInCallService : InCallService() {
                 "android.media.VOLUME_CHANGED_ACTION" -> {
                     val streamType = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
                     if (streamType == AudioManager.STREAM_RING) {
+                        val am = applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                        val maxVol = am?.getStreamMaxVolume(AudioManager.STREAM_RING)?.coerceAtLeast(1) ?: 15
                         val newVol = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
                         val prevVol = intent.getIntExtra("android.media.EXTRA_VOLUME_PREV_VOLUME_STREAM_VALUE", lastRingVolume)
-                        if (newVol >= 0 && prevVol >= 0 && (newVol < prevVol || newVol == 0)) {
-                            Log.i(TAG, "Volume down pressed during incoming call ($prevVol -> $newVol); silencing ringer.")
+                        if (newVol !in 0..maxVol) return
+                        // Cross-check against live AudioManager stream volume to ignore spoofed volume extras.
+                        val liveVol = runCatching { am?.getStreamVolume(AudioManager.STREAM_RING) }.getOrNull()
+                        if (liveVol != null && liveVol != newVol) return
+                        if (prevVol >= 0 && (newVol < prevVol || newVol == 0)) {
+                            Log.d(TAG, "Volume down pressed during incoming call ($prevVol -> $newVol); silencing ringer.")
                             ringerSilencedByUser = true
                             stopIncomingRingtoneAndVibration()
                         }
-                        if (newVol >= 0) {
-                            lastRingVolume = newVol
-                        }
+                        lastRingVolume = newVol
                     }
                 }
                 AudioManager.RINGER_MODE_CHANGED_ACTION -> {
                     val am = applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                     val mode = am?.ringerMode ?: AudioManager.RINGER_MODE_SILENT
                     if (mode != AudioManager.RINGER_MODE_NORMAL) {
-                        Log.i(TAG, "Ringer mode changed to $mode during incoming call; stopping ringtone.")
+                        Log.d(TAG, "Ringer mode changed to $mode during incoming call; stopping ringtone.")
                         if (mode == AudioManager.RINGER_MODE_SILENT) {
                             ringerSilencedByUser = true
                             stopIncomingRingtoneAndVibration()
@@ -151,6 +155,7 @@ class IslandInCallService : InCallService() {
                         }
                     }
                 }
+                else -> return
             }
         }
     }
@@ -295,13 +300,13 @@ class IslandInCallService : InCallService() {
                 try {
                     IslandOverlayController.getInstance(applicationContext).expandCall()
                 } catch (_: Exception) {}
-                Log.i(TAG, "Emitted IncomingCallRinging for $callId: $callerName")
+                Log.d(TAG, "Emitted IncomingCallRinging for $callId")
             } else {
                 updateTelecomState()
                 try {
                     IslandOverlayController.getInstance(applicationContext).expandCall()
                 } catch (_: Exception) {}
-                Log.i(TAG, "Incoming waiting call $callId ($callerName) surfaced on active call card")
+                Log.d(TAG, "Incoming waiting call $callId surfaced on active call card")
             }
         } else if (isDialing || isActive) {
             val pendingReq = pendingVideoRequests[callId]
@@ -318,7 +323,7 @@ class IslandInCallService : InCallService() {
                 pendingVideoRequestState = pendingReq,
             )
             eventEngine?.emit(event)
-            Log.i(TAG, "Emitted CallConnected for $callId: $callerName (isDialing=$isDialing)")
+            Log.d(TAG, "Emitted CallConnected for $callId (isDialing=$isDialing)")
 
             // Auto-expand Dot Island pill on outgoing calls immediately
             if (isDialing) {
@@ -704,7 +709,7 @@ class IslandInCallService : InCallService() {
                     controller.collapseIfExpandedCall()
                     controller.evaluateGameMode()
                 }
-                Log.i(TAG, "Emitted MissedCall for $callId: caller=$callerName, number=$phoneNumber")
+                Log.d(TAG, "Emitted MissedCall for $callId")
             } else if (remainingCall != null && remainingCall.state != Call.STATE_DISCONNECTED) {
                 // Multi-call transition: keep remaining call ticker & state alive instead of emitting CallEnded
                 val remId = System.identityHashCode(remainingCall).toString()
@@ -910,11 +915,12 @@ class IslandInCallService : InCallService() {
             addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
         }
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                applicationContext.registerReceiver(ringerControlReceiver, filter, Context.RECEIVER_EXPORTED)
-            } else {
-                applicationContext.registerReceiver(ringerControlReceiver, filter)
-            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                applicationContext,
+                ringerControlReceiver,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+            )
             ringerReceiverRegistered = true
         } catch (e: Exception) {
             Log.w(TAG, "Failed to register ringerControlReceiver", e)
@@ -1195,10 +1201,10 @@ class IslandInCallService : InCallService() {
         val currentlyOnHold = call.state == Call.STATE_HOLDING
         if (currentlyOnHold) {
             call.unhold()
-            Log.i(TAG, "Unhold call ${call.details?.handle}")
+            Log.d(TAG, "Unhold call ${System.identityHashCode(call)}")
         } else if (call.state == Call.STATE_ACTIVE) {
             call.hold()
-            Log.i(TAG, "Hold call ${call.details?.handle}")
+            Log.d(TAG, "Hold call ${System.identityHashCode(call)}")
         }
         updateTelecomState()
         return !currentlyOnHold

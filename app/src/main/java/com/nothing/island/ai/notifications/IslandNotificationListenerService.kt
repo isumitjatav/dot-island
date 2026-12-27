@@ -590,7 +590,7 @@ class IslandNotificationListenerService : NotificationListenerService() {
                                 // Auto-expand incoming call capsule once per incoming call
                                 expandCall()
                             }
-                            Log.i(TAG, "R9 incoming call routed to island: ${callInfo.callerDisplayName}")
+                            Log.d(TAG, "R9 incoming call routed to island (key=$key)")
                         }
                     }
 
@@ -626,7 +626,7 @@ class IslandNotificationListenerService : NotificationListenerService() {
                             if (callPrefs.autoExpandCall) {
                                 controller.expandCall()
                             }
-                            Log.i(TAG, "R9 call dialing/outgoing (usesChronometer=$usesChronometer): ${callInfo.callerDisplayName}")
+                            Log.d(TAG, "R9 call dialing/outgoing (usesChronometer=$usesChronometer, key=$key)")
                         }
                     }
 
@@ -669,7 +669,7 @@ class IslandNotificationListenerService : NotificationListenerService() {
                                 connectedAtMs = callInfo.connectedAtMs,
                             )
                             controller.updateCallProximityProtection(isCallInProgress = true)
-                            Log.i(TAG, "R9 call connected (when=${callInfo.connectedAtMs}, initialSec=$initialDurationSeconds): ${callInfo.callerDisplayName}")
+                            Log.d(TAG, "R9 call connected (when=${callInfo.connectedAtMs}, initialSec=$initialDurationSeconds)")
                         }
                     }
                 }
@@ -719,7 +719,7 @@ class IslandNotificationListenerService : NotificationListenerService() {
                             )
                         )
                         controller.collapseIfExpandedCall()
-                        Log.i(TAG, "Missed call notification routed to island: caller=${missedCallInfo.callerDisplayName}, number=${missedCallInfo.phoneNumber}")
+                        Log.d(TAG, "Missed call notification routed to island (key=$key)")
                     }
                 }
                 return@launch

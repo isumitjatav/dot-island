@@ -511,11 +511,16 @@ fun ContactDetailsSheet(
                     tint = appTheme.textPrimary,
                     modifier = Modifier.weight(1f),
                     onClick = {
-                        runCatching {
-                            val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$primaryNumber")).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        val sanitized = com.nothing.island.ai.telephony.DialerBridgeActivity.sanitizeDialNumber(primaryNumber)
+                        if (sanitized != null) {
+                            runCatching {
+                                val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(sanitized)}")).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(smsIntent)
                             }
-                            context.startActivity(smsIntent)
+                        } else {
+                            Toast.makeText(context, "Invalid phone number", Toast.LENGTH_SHORT).show()
                         }
                     },
                 )

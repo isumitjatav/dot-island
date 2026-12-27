@@ -482,12 +482,18 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         val destRoute = intent?.getStringExtra(EXTRA_DESTINATION)
         if (destRoute == IslandDestination.Dialer.route) {
-            val num = intent.getStringExtra(EXTRA_DIAL_NUMBER)
+            val sanitizedNum = com.nothing.island.ai.telephony.DialerBridgeActivity.sanitizeDialNumber(
+                intent.getStringExtra(EXTRA_DIAL_NUMBER)
+            )
             val tabExtra = intent.getIntExtra(EXTRA_DIALER_TAB, -1)
             pendingDestinationState.value = IslandDestination.Dialer
-            pendingDialNumberState.value = num
+            pendingDialNumberState.value = sanitizedNum
             pendingDialerTabState.value = if (tabExtra in 0..2) tabExtra else null
         }
+
+        // Automation extras are restricted strictly to debuggable builds.
+        val isDebugBuild = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (!isDebugBuild) return
 
         val previewModeExtra = intent?.getStringExtra("set_preview_mode")
         if (previewModeExtra != null) {
