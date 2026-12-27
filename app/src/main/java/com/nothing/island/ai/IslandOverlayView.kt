@@ -570,6 +570,8 @@ fun IslandOverlayView(
     val targetWidth: Dp
     val targetHeight: Dp
     val targetCornerRadius: Dp
+    val isCurvedDrop = preferences.expandedPillShape == com.nothing.island.ai.ui.components.ExpandedPillShape.CURVED_DROP
+    val curvedDropExtraHeight = if (isCurvedDrop) 48 else 0
 
     if (isExpanded) {
         when (state.expandedViewType) {
@@ -588,7 +590,7 @@ fun IslandOverlayView(
                     activeEvent is IslandEvent.CallEnded || !callControlsExpanded -> 78 + baseCutoutOffset + mascotRowBoost + waitingBoost + videoReqBoost
                     callNumpadExpanded -> 418 + baseCutoutOffset + mascotRowBoost + waitingBoost + videoReqBoost + recErrorBoost
                     else -> 228 + baseCutoutOffset + mascotRowBoost + waitingBoost + videoReqBoost + recErrorBoost
-                }
+                } + if (isCurvedDrop) 36 else 0
                 targetWidth = 344.dp
                 targetHeight = desiredCallHeight.dp
                 targetCornerRadius = if (preferences.cutoutType == CutoutType.WATERDROP) {
@@ -603,22 +605,22 @@ fun IslandOverlayView(
             }
             ExpandedViewType.QUICK_TOOLS -> {
                 targetWidth = preferences.expandedWidthDp.dp
-                targetHeight = 360.dp
+                targetHeight = (360 + curvedDropExtraHeight).dp
                 targetCornerRadius = 28.dp
             }
             ExpandedViewType.MUSIC -> {
                 targetWidth = preferences.expandedWidthDp.dp
-                targetHeight = (preferences.expandedHeightDp + 22f).dp
+                targetHeight = (preferences.expandedHeightDp + 22f + curvedDropExtraHeight).dp
                 targetCornerRadius = 28.dp
             }
             ExpandedViewType.NOTIFICATION_FOCUSED -> {
                 targetWidth = preferences.expandedWidthDp.dp
-                targetHeight = (preferences.expandedHeightDp + 24f).dp
+                targetHeight = (preferences.expandedHeightDp + 24f + curvedDropExtraHeight).dp
                 targetCornerRadius = 28.dp
             }
             else -> {
                 targetWidth = preferences.expandedWidthDp.dp
-                targetHeight = preferences.expandedHeightDp.dp
+                targetHeight = (preferences.expandedHeightDp + curvedDropExtraHeight).dp
                 targetCornerRadius = 28.dp
             }
         }
@@ -788,9 +790,10 @@ fun IslandOverlayView(
         com.nothing.island.ai.ui.theme.LocalResolvedPillStyle provides pillStyle,
         com.nothing.island.ai.ui.components.LocalExpandedNotchConfig provides expandedNotchConfig,
         com.nothing.island.ai.ui.components.LocalIslandCutoutType provides preferences.cutoutType,
+        com.nothing.island.ai.ui.components.LocalExpandedPillShape provides preferences.expandedPillShape,
     ) {
         val outerCapsuleShape = when {
-            isExpanded && state.expandedViewType != ExpandedViewType.CALL ->
+            isExpanded && (state.expandedViewType != ExpandedViewType.CALL || isCurvedDrop) ->
                 com.nothing.island.ai.ui.components.resolvedExpandedCardShape(
                     isCameraCutoutEnabled = preferences.isCameraCutoutEnabled,
                     punchHoleCornerRadiusDp = animatedCornerRadius.value,
@@ -928,6 +931,9 @@ fun IslandOverlayView(
                                 shape = outerCapsuleShape,
                                 showActiveGlyphDot = false,
                             )
+                        } else if (isCurvedDrop && !preferences.reducedMotionEnabled && (isExpanded || animatedHeight.value > preferences.compactHeightDp + 8f)) {
+                            // Keep outer container unclipped while Curved Drop sweeps around top-left corner hinge
+                            Modifier
                         } else {
                             Modifier.clip(outerCapsuleShape)
                         }
@@ -982,6 +988,8 @@ fun IslandOverlayView(
                     transitionSpec = {
                         if (preferences.reducedMotionEnabled) {
                             fadeIn(animationSpec = tween(100)) togetherWith fadeOut(animationSpec = tween(80))
+                        } else if (isCurvedDrop) {
+                            fadeIn(animationSpec = tween(240)) togetherWith fadeOut(animationSpec = tween(260))
                         } else {
                             (fadeIn(animationSpec = tween(160)) + scaleIn(
                                 initialScale = 0.93f,
@@ -1018,7 +1026,9 @@ fun IslandOverlayView(
                             )
                         } else {
                             Box(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(outerCapsuleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                         // Battery pill is gated on the LIVE charging state, so a stale
@@ -1322,6 +1332,61 @@ fun IslandOverlayView(
                 } // end else (non-dual compact)
             } else {
                     // EXPANDED PRESENTATION LAYER
+                    val curvedDropSweepModifier = if (isCurvedDrop && !preferences.reducedMotionEnabled) {
+                        val sweepProgress by transition.animateFloat(
+                            transitionSpec = {
+                                if (targetState == androidx.compose.animation.EnterExitState.Visible) {
+                                    tween(
+                                        durationMillis = 340,
+                                        easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f),
+                                    )
+                                } else {
+                                    tween(
+                                        durationMillis = 260,
+                                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                                    )
+                                }
+                            },
+                            label = "curvedDropHingeSweep",
+                        ) { enterExit ->
+                            if (enterExit == androidx.compose.animation.EnterExitState.Visible) 1f else 0f
+                        }
+                        val hingeScale = (0.90f + 0.10f * sweepProgress).coerceAtLeast(0.88f)
+                        val hingeRotation = (1f - sweepProgress) * -8f
+                        val clampedReveal = sweepProgress.coerceIn(0f, 1f)
+                        val arcRevealShape = androidx.compose.foundation.shape.GenericShape { size, _ ->
+                            val maxRadius = kotlin.math.hypot(size.width.toDouble(), size.height.toDouble()).toFloat()
+                            val revealRadius = maxRadius * (0.28f + 0.86f * clampedReveal)
+                            val sweepDegrees = 24f + 96f * clampedReveal
+                            moveTo(0f, 0f)
+                            arcTo(
+                                rect = androidx.compose.ui.geometry.Rect(
+                                    left = -revealRadius,
+                                    top = -revealRadius,
+                                    right = revealRadius,
+                                    bottom = revealRadius,
+                                ),
+                                startAngleDegrees = -12f,
+                                sweepAngleDegrees = sweepDegrees,
+                                forceMoveTo = false,
+                            )
+                            close()
+                        }
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                                rotationZ = hingeRotation
+                                scaleX = hingeScale
+                                scaleY = hingeScale
+                            }
+                            .then(
+                                if (clampedReveal < 0.992f) Modifier.clip(arcRevealShape) else Modifier
+                            )
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
+                    Box(modifier = curvedDropSweepModifier) {
                     when (currentExpandedType) {
                         ExpandedViewType.NOTIFICATION_FOCUSED -> {
                     // =========================================================================
@@ -1365,7 +1430,7 @@ fun IslandOverlayView(
                             },
                             label = "notifSlideDown",
                         )
-                        val slideOffsetDp = (1f - reveal) * -24f
+                        val slideOffsetDp = if (isCurvedDrop) 0f else (1f - reveal) * -24f
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1678,6 +1743,7 @@ fun IslandOverlayView(
                     )
                 }
             }
+            }
         }
     }
 }
@@ -1739,12 +1805,18 @@ fun DashboardCard(
 
     val theme = com.nothing.island.ai.ui.theme.LocalIslandTheme.current
     val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
+    val expandedPillShape = com.nothing.island.ai.ui.components.LocalExpandedPillShape.current
+    val isCurvedDrop = expandedPillShape == com.nothing.island.ai.ui.components.ExpandedPillShape.CURVED_DROP
 
     Box(
         modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
             modifier = modifier.fillMaxSize(),
             style = pillStyle,
             shape = cardShape,
+            overrideBorderColor = com.nothing.island.ai.ui.components.resolvedCurvedDropBorderColor(
+                style = pillStyle,
+                expandedPillShape = expandedPillShape,
+            ),
             showActiveGlyphDot = true,
         )
     ) {
@@ -1760,7 +1832,12 @@ fun DashboardCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(
+                    start = if (isCurvedDrop) 24.dp else 16.dp,
+                    end = if (isCurvedDrop) 24.dp else 16.dp,
+                    top = 8.dp,
+                    bottom = if (isCurvedDrop) 36.dp else 8.dp,
+                )
         ) {
             // Header Region with Activity Switcher swipe detection (Punch-hole clearance spacer + Clock/Date/Weather)
             var totalHeaderDragX by remember { mutableFloatStateOf(0f) }
@@ -2075,7 +2152,9 @@ fun DashboardCard(
 
             // 4. Footer: Minimalist Nothing OS brand status
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isCurvedDrop) 16.dp else 0.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -2512,13 +2591,21 @@ fun NotificationEmptyFocusedCard(
         isCameraCutoutEnabled = false,
         punchHoleCornerRadiusDp = 28f,
     )
+    val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
+    val expandedPillShape = com.nothing.island.ai.ui.components.LocalExpandedPillShape.current
+    val isCurvedDrop = expandedPillShape == com.nothing.island.ai.ui.components.ExpandedPillShape.CURVED_DROP
     var dragX by remember { mutableFloatStateOf(0f) }
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .clip(cardShape)
-            .background(NothingBlack)
-            .border(width = 1.dp, color = NothingBorder, shape = cardShape)
+        modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+            modifier = modifier.fillMaxSize(),
+            style = pillStyle,
+            shape = cardShape,
+            overrideBorderColor = com.nothing.island.ai.ui.components.resolvedCurvedDropBorderColor(
+                style = pillStyle,
+                expandedPillShape = expandedPillShape,
+            ),
+            showActiveGlyphDot = false,
+        )
             .pointerInput(Unit) {
                 detectTapGestures(onTap = { onCollapse() })
             }
@@ -2542,7 +2629,12 @@ fun NotificationEmptyFocusedCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(
+                    start = if (isCurvedDrop) 24.dp else 16.dp,
+                    end = if (isCurvedDrop) 24.dp else 16.dp,
+                    top = 10.dp,
+                    bottom = if (isCurvedDrop) 36.dp else 10.dp,
+                ),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Spacer(modifier = Modifier.height(48.dp))

@@ -28,6 +28,7 @@ import com.nothing.island.ai.notifications.NotificationPreferences
 import com.nothing.island.ai.notifications.NotificationPreviewMode
 import com.nothing.island.ai.system.SystemEventsPreferences
 import com.nothing.island.ai.ui.components.ChibiVariant
+import com.nothing.island.ai.ui.components.ExpandedPillShape
 import com.nothing.island.ai.ui.components.resolveChibiVariant
 import com.nothing.island.ai.ui.theme.AppThemeMode
 import com.nothing.island.ai.ui.theme.PillThemeMode
@@ -80,6 +81,7 @@ data class IslandPreferences(
     val expandedNotchWidth: Float = 38f,
     val expandedNotchDepth: Float = 28f,
     val cutoutType: CutoutType = CutoutType.PUNCH_HOLE,
+    val expandedPillShape: ExpandedPillShape = ExpandedPillShape.STANDARD,
     val hasManualCalibration: Boolean = false,
     val waterdropPromptDismissed: Boolean = false,
     val appTheme: AppThemeMode = AppThemeMode.NOTHING_DARK,
@@ -202,6 +204,7 @@ class IslandPreferencesRepository internal constructor(
         val EXPANDED_NOTCH_WIDTH = floatPreferencesKey("expanded_notch_width")
         val EXPANDED_NOTCH_DEPTH = floatPreferencesKey("expanded_notch_depth")
         val CUTOUT_TYPE = stringPreferencesKey("cutout_type")
+        val EXPANDED_PILL_SHAPE = stringPreferencesKey("expanded_pill_shape")
         val HAS_MANUAL_CALIBRATION = booleanPreferencesKey("has_manual_calibration")
         val WATERDROP_PROMPT_DISMISSED = booleanPreferencesKey("waterdrop_prompt_dismissed")
         val APP_THEME = stringPreferencesKey("app_theme")
@@ -559,6 +562,7 @@ class IslandPreferencesRepository internal constructor(
             expandedNotchWidth = preferences[PreferencesKeys.EXPANDED_NOTCH_WIDTH] ?: HARDWARE_DEFAULTS.expandedNotchWidth,
             expandedNotchDepth = preferences[PreferencesKeys.EXPANDED_NOTCH_DEPTH] ?: HARDWARE_DEFAULTS.expandedNotchDepth,
             cutoutType = parsedCutoutType,
+            expandedPillShape = ExpandedPillShape.fromId(preferences[PreferencesKeys.EXPANDED_PILL_SHAPE]),
             hasManualCalibration = preferences[PreferencesKeys.HAS_MANUAL_CALIBRATION] ?: HARDWARE_DEFAULTS.hasManualCalibration,
             waterdropPromptDismissed = preferences[PreferencesKeys.WATERDROP_PROMPT_DISMISSED] ?: HARDWARE_DEFAULTS.waterdropPromptDismissed,
             appTheme = AppThemeMode.fromId(preferences[PreferencesKeys.APP_THEME]),
@@ -604,6 +608,17 @@ class IslandPreferencesRepository internal constructor(
             }
         } catch (e: IOException) {
             Log.e(TAG, "Failed to persist syncPillAccentWithAppTheme to DataStore", e)
+        }
+    }
+
+    suspend fun updateExpandedPillShape(shape: ExpandedPillShape) {
+        _livePreferences.value = _livePreferences.value.copy(expandedPillShape = shape)
+        try {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.EXPANDED_PILL_SHAPE] = shape.name
+            }
+        } catch (e: IOException) {
+            Log.e(TAG, "Failed to persist expandedPillShape to DataStore", e)
         }
     }
 
@@ -809,6 +824,7 @@ class IslandPreferencesRepository internal constructor(
                 preferences[PreferencesKeys.EXPANDED_NOTCH_WIDTH] = restored.expandedNotchWidth
                 preferences[PreferencesKeys.EXPANDED_NOTCH_DEPTH] = restored.expandedNotchDepth
                 preferences[PreferencesKeys.CUTOUT_TYPE] = restored.cutoutType.name
+                preferences[PreferencesKeys.EXPANDED_PILL_SHAPE] = restored.expandedPillShape.name
                 preferences[PreferencesKeys.CAMERA_CUTOUT_ENABLED] = restored.isCameraCutoutEnabled
                 preferences[PreferencesKeys.HAS_MANUAL_CALIBRATION] = restored.hasManualCalibration
                 preferences[PreferencesKeys.IS_PULSING] = restored.isPulsing

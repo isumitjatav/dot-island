@@ -4,6 +4,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -12,6 +13,19 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nothing.island.ai.CutoutDetector
 import com.nothing.island.ai.CutoutType
+import com.nothing.island.ai.ui.theme.PillThemeMode
+import com.nothing.island.ai.ui.theme.ResolvedPillStyle
+
+enum class ExpandedPillShape(val displayName: String) {
+    STANDARD("Standard"),
+    CURVED_DROP("Curved Drop"),
+    ;
+
+    companion object {
+        fun fromId(raw: String?): ExpandedPillShape =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: STANDARD
+    }
+}
 
 data class ExpandedNotchConfig(
     val notchWidthDp: Float = 38f,
@@ -23,29 +37,72 @@ data class ExpandedNotchConfig(
 
 val LocalExpandedNotchConfig = compositionLocalOf<ExpandedNotchConfig?> { null }
 val LocalIslandCutoutType = compositionLocalOf { CutoutType.PUNCH_HOLE }
+val LocalExpandedPillShape = compositionLocalOf { ExpandedPillShape.STANDARD }
+
+internal fun resolvedCurvedDropBorderColor(
+    style: ResolvedPillStyle,
+    expandedPillShape: ExpandedPillShape,
+): Color? = if (expandedPillShape == ExpandedPillShape.CURVED_DROP && style.mode == PillThemeMode.PITCH_BLACK) {
+    Color.White.copy(alpha = 0.14f)
+} else {
+    null
+}
 
 /**
- * Resolves the canonical expanded card shape for [cutoutType] and [isCameraCutoutEnabled],
- * using `topStart = 8.dp, topEnd = 8.dp, bottomStart = 20.dp, bottomEnd = 20.dp` in Waterdrop mode
- * so cards drop flush from the top bezel without corner slivers.
+ * Resolves the canonical expanded card shape for [cutoutType], [isCameraCutoutEnabled],
+ * and [expandedPillShape]. Keeps Standard rounded rectangle untouched by default, and returns
+ * [CurvedDropShape] when `ExpandedPillShape.CURVED_DROP` is selected.
  */
 @Composable
 fun resolvedExpandedCardShape(
     isCameraCutoutEnabled: Boolean,
     punchHoleCornerRadiusDp: Float = 26f,
     cutoutType: CutoutType = LocalIslandCutoutType.current,
-): Shape = when {
-    isCameraCutoutEnabled && cutoutType == CutoutType.WATERDROP -> currentNotchedCardShape(
-        topCornerRadiusDp = CutoutDetector.WATERDROP_EXPANDED_TOP_CORNER_RADIUS_DP,
-        bottomCornerRadiusDp = CutoutDetector.WATERDROP_EXPANDED_BOTTOM_CORNER_RADIUS_DP,
+    expandedPillShape: ExpandedPillShape = LocalExpandedPillShape.current,
+): Shape {
+    if (expandedPillShape == ExpandedPillShape.CURVED_DROP) {
+        return currentCurvedDropShape(
+            isCameraCutoutEnabled = isCameraCutoutEnabled,
+            cutoutType = cutoutType,
+        )
+    }
+    return when {
+        isCameraCutoutEnabled && cutoutType == CutoutType.WATERDROP -> currentNotchedCardShape(
+            topCornerRadiusDp = CutoutDetector.WATERDROP_EXPANDED_TOP_CORNER_RADIUS_DP,
+            bottomCornerRadiusDp = CutoutDetector.WATERDROP_EXPANDED_BOTTOM_CORNER_RADIUS_DP,
+        )
+        isCameraCutoutEnabled -> currentNotchedCardShape(cornerRadiusDp = punchHoleCornerRadiusDp)
+        cutoutType == CutoutType.WATERDROP -> CutoutDetector.capsuleShape(
+            cutoutType = CutoutType.WATERDROP,
+            bottomCornerRadiusDp = CutoutDetector.WATERDROP_EXPANDED_BOTTOM_CORNER_RADIUS_DP,
+            isExpanded = true,
+        )
+        else -> RoundedCornerShape(punchHoleCornerRadiusDp.dp)
+    }
+}
+
+@Composable
+fun currentCurvedDropShape(
+    isCameraCutoutEnabled: Boolean,
+    cutoutType: CutoutType = LocalIslandCutoutType.current,
+): Shape {
+    val cfg = LocalExpandedNotchConfig.current
+    val topCornerDp = if (cutoutType == CutoutType.WATERDROP) {
+        CutoutDetector.WATERDROP_EXPANDED_TOP_CORNER_RADIUS_DP
+    } else if (isCameraCutoutEnabled) {
+        12f
+    } else {
+        16f
+    }
+    return CurvedDropShape(
+        topCornerRadiusDp = topCornerDp,
+        withTopNotch = isCameraCutoutEnabled,
+        notchWidthDp = cfg?.notchWidthDp ?: 38f,
+        notchDepthDp = cfg?.notchDepthDp ?: 28f,
+        physicalCameraCenterXPx = cfg?.physicalCameraCenterXPx,
+        expandedCardLeftXPx = cfg?.expandedCardLeftXPx,
+        expandedOffsetXDp = cfg?.expandedOffsetXDp ?: 0f,
     )
-    isCameraCutoutEnabled -> currentNotchedCardShape(cornerRadiusDp = punchHoleCornerRadiusDp)
-    cutoutType == CutoutType.WATERDROP -> CutoutDetector.capsuleShape(
-        cutoutType = CutoutType.WATERDROP,
-        bottomCornerRadiusDp = CutoutDetector.WATERDROP_EXPANDED_BOTTOM_CORNER_RADIUS_DP,
-        isExpanded = true,
-    )
-    else -> RoundedCornerShape(punchHoleCornerRadiusDp.dp)
 }
 
 /**
@@ -200,46 +257,17 @@ fun notchedCardShape(
             val bottomR = (bottomSpan / 2f).coerceAtMost(nd - shoulderR)
 
             val path = Path().apply {
-                // Start at top-left after the top corner radius
-                moveTo(0f, topR)
-                // Top-left corner arc
-                quadraticTo(0f, 0f, topR, 0f)
-                // Top edge up to the notch
-                lineTo(notchLeft, 0f)
-
-                // Left shoulder: smoothly curve down from top horizontal line
-                quadraticTo(
-                    notchLeft + shoulderR, 0f,
-                    notchLeft + shoulderR, shoulderR
+                appendTopEdgeWithOptionalNotch(
+                    w = w,
+                    h = h,
+                    topR = topR,
+                    withNotch = true,
+                    nw = nw,
+                    nd = nd,
+                    cx = cx,
+                    shoulderR = shoulderR,
+                    bottomR = bottomR,
                 )
-
-                // Left wall straight run down to bottom arc if needed
-                if (nd > shoulderR + bottomR) {
-                    lineTo(notchLeft + shoulderR, nd - bottomR)
-                }
-
-                // Bottom rounded arc hugging the camera lens
-                quadraticTo(
-                    notchLeft + shoulderR, nd,
-                    cx, nd
-                )
-                quadraticTo(
-                    notchRight - shoulderR, nd,
-                    notchRight - shoulderR, if (nd > shoulderR + bottomR) nd - bottomR else shoulderR
-                )
-
-                // Right shoulder: straight run up then curve smoothly to top horizontal line
-                if (nd > shoulderR + bottomR) {
-                    lineTo(notchRight - shoulderR, shoulderR)
-                }
-                quadraticTo(
-                    notchRight - shoulderR, 0f,
-                    notchRight, 0f
-                )
-
-                // Continue top edge to top-right corner
-                lineTo(w - topR, 0f)
-                quadraticTo(w, 0f, w, topR)
                 // Right edge down
                 lineTo(w, h - botR)
                 quadraticTo(w, h, w - botR, h)
@@ -252,4 +280,120 @@ fun notchedCardShape(
             Outline.Generic(path)
         }
     }
+}
+
+/**
+ * Optional expanded silhouette anchored cleanly to the top status edge (and top bezel in Waterdrop
+ * mode) while curving the bottom into a smooth, deep semi-circular U-arc underneath expanded content.
+ */
+class CurvedDropShape(
+    private val topCornerRadiusDp: Float = 14f,
+    private val withTopNotch: Boolean = false,
+    private val notchWidthDp: Float = 38f,
+    private val notchDepthDp: Float = 28f,
+    private val physicalCameraCenterXPx: Float? = null,
+    private val expandedCardLeftXPx: Float? = null,
+    private val expandedOffsetXDp: Float = 0f,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val w = size.width
+        val h = size.height
+        return with(density) {
+            val topR = topCornerRadiusDp.dp.toPx().coerceAtMost(minOf(w, h) / 3f)
+            val nw = notchWidthDp.dp.toPx().coerceAtMost((w - 2f * topR).coerceAtLeast(8f))
+            val nd = if (withTopNotch) notchDepthDp.dp.toPx().coerceAtMost(h * 0.45f) else 0f
+            val offsetXPx = expandedOffsetXDp.dp.toPx()
+            val cx = if (withTopNotch && physicalCameraCenterXPx != null && expandedCardLeftXPx != null) {
+                computeNotchCenterXPx(
+                    physicalCameraCenterX = physicalCameraCenterXPx,
+                    expandedCardLeftX = expandedCardLeftXPx,
+                    expandedOffsetXPx = offsetXPx,
+                    cardWidthPx = w,
+                    notchWidthPx = nw,
+                    cornerRadiusPx = topR,
+                )
+            } else {
+                val minCenter = topR + nw / 2f
+                val maxCenter = (w - topR - nw / 2f).coerceAtLeast(minCenter)
+                (w / 2f + offsetXPx).coerceIn(minCenter, maxCenter)
+            }
+            val shoulderR = 6.dp.toPx().coerceAtMost(nw / 4f)
+            val bottomSpan = nw - 2f * shoulderR
+            val notchBottomR = (bottomSpan / 2f).coerceAtMost((nd - shoulderR).coerceAtLeast(0f))
+
+            val sideCurveStartY = maxOf(
+                topR + 8.dp.toPx(),
+                nd + 8.dp.toPx(),
+                h * 0.48f,
+            ).coerceAtMost(h * 0.62f)
+            val rx = w / 2f
+            val ry = (h - sideCurveStartY).coerceAtLeast(1f)
+
+            val path = Path().apply {
+                appendTopEdgeWithOptionalNotch(
+                    w = w,
+                    h = h,
+                    topR = topR,
+                    withNotch = withTopNotch,
+                    nw = nw,
+                    nd = nd,
+                    cx = cx,
+                    shoulderR = shoulderR,
+                    bottomR = notchBottomR,
+                )
+                lineTo(w, sideCurveStartY)
+                cubicTo(
+                    w, sideCurveStartY + ry * 0.62f,
+                    w / 2f + rx * 0.72f, h,
+                    w / 2f, h,
+                )
+                cubicTo(
+                    w / 2f - rx * 0.72f, h,
+                    0f, sideCurveStartY + ry * 0.62f,
+                    0f, sideCurveStartY,
+                )
+                close()
+            }
+            Outline.Generic(path)
+        }
+    }
+}
+
+private fun Path.appendTopEdgeWithOptionalNotch(
+    w: Float,
+    h: Float,
+    topR: Float,
+    withNotch: Boolean,
+    nw: Float,
+    nd: Float,
+    cx: Float,
+    shoulderR: Float,
+    bottomR: Float,
+) {
+    moveTo(0f, topR)
+    quadraticTo(0f, 0f, topR, 0f)
+    if (withNotch && nd > 0f) {
+        val notchLeft = cx - nw / 2f
+        val notchRight = cx + nw / 2f
+        lineTo(notchLeft, 0f)
+        quadraticTo(notchLeft + shoulderR, 0f, notchLeft + shoulderR, shoulderR)
+        if (nd > shoulderR + bottomR) {
+            lineTo(notchLeft + shoulderR, nd - bottomR)
+        }
+        quadraticTo(notchLeft + shoulderR, nd, cx, nd)
+        quadraticTo(
+            notchRight - shoulderR, nd,
+            notchRight - shoulderR, if (nd > shoulderR + bottomR) nd - bottomR else shoulderR,
+        )
+        if (nd > shoulderR + bottomR) {
+            lineTo(notchRight - shoulderR, shoulderR)
+        }
+        quadraticTo(notchRight - shoulderR, 0f, notchRight, 0f)
+    }
+    lineTo(w - topR, 0f)
+    quadraticTo(w, 0f, w, topR)
 }

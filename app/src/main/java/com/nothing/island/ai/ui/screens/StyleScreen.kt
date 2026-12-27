@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.nothing.island.ai.data.IslandPreferencesRepository
 import com.nothing.island.ai.ui.components.tactileClickable
 import com.nothing.island.ai.ui.components.CutoutTypeSegmentedSelector
+import com.nothing.island.ai.ui.components.ExpandedPillShape
 import com.nothing.island.ai.ui.components.IslandCard
 import com.nothing.island.ai.ui.components.MascotPicker
 import com.nothing.island.ai.ui.components.MascotSprites
@@ -775,6 +776,68 @@ fun StyleScreen(
                                 label = "U-Notch Alignment (X)",
                                 formattedValue = formattedNotchX,
                             )
+                        }
+
+                        // 3B. Expanded Card Shape (Standard vs Curved Drop)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Column {
+                                Text(
+                                    text = "Expanded Card Shape",
+                                    color = appTheme.textPrimary,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Optional Curved Drop U-arc silhouette with a corner-hinge sweep on expand.",
+                                    color = appTheme.textSecondary,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 15.sp,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ExpandedPillShape.entries.forEach { shapeOption ->
+                                    val isSelected = prefs.expandedPillShape == shapeOption
+                                    val bg by animateColorAsState(
+                                        targetValue = if (isSelected) appTheme.accent.copy(alpha = 0.22f) else appTheme.elevatedSurface,
+                                        animationSpec = tween(180),
+                                        label = "expandedShapeBg_${shapeOption.name}",
+                                    )
+                                    val border by animateColorAsState(
+                                        targetValue = if (isSelected) appTheme.accent else appTheme.divider,
+                                        animationSpec = tween(180),
+                                        label = "expandedShapeBorder_${shapeOption.name}",
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(bg)
+                                            .border(1.dp, border, RoundedCornerShape(10.dp))
+                                            .tactileClickable(pressedScale = 0.97f, hapticFeedback = true) {
+                                                coroutineScope.launch {
+                                                    repository.updateExpandedPillShape(shapeOption)
+                                                }
+                                            }
+                                            .padding(vertical = 10.dp, horizontal = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = shapeOption.displayName,
+                                            color = if (isSelected) appTheme.textPrimary else appTheme.textSecondary,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         // 4. Reduced Motion Animation Toggle

@@ -389,12 +389,15 @@ fun NotificationCard(
     val swipeThresholdPx = 40f
     val theme = com.nothing.island.ai.ui.theme.LocalIslandTheme.current
     val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
+    val expandedPillShape = LocalExpandedPillShape.current
+    val isCurvedDrop = expandedPillShape == ExpandedPillShape.CURVED_DROP
 
     Box(
         modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
             modifier = modifier.fillMaxSize(),
             style = pillStyle,
             shape = cardShape,
+            overrideBorderColor = resolvedCurvedDropBorderColor(pillStyle, expandedPillShape),
             showActiveGlyphDot = true,
         )
             .then(
@@ -441,7 +444,12 @@ fun NotificationCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(
+                    start = if (isCurvedDrop) 24.dp else 16.dp,
+                    end = if (isCurvedDrop) 24.dp else 16.dp,
+                    top = 6.dp,
+                    bottom = if (isCurvedDrop) 36.dp else 6.dp,
+                ),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             // 1. Top Punch-hole clearance spacer (36dp camera punch hole + 6dp safety margin)
@@ -991,7 +999,9 @@ fun NotificationCard(
 
             // 4. Footer: Minimalist Nothing OS brand & telemetry row
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isCurvedDrop) 16.dp else 0.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -999,7 +1009,10 @@ fun NotificationCard(
                     text = if (isSystemActive) "DOT ISLAND • NOTIFICATION" else "DOT ISLAND • (REMOVED)",
                     color = theme.textColorSecondary,
                     fontSize = 10.sp,
-                    fontFamily = theme.bodyFont
+                    fontFamily = theme.bodyFont,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
 
                 if (state.formattedTime != null && onCollapse != null) {

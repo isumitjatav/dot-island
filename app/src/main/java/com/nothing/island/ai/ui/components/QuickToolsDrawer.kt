@@ -475,12 +475,15 @@ fun QuickToolsDrawer(
 
     val theme = com.nothing.island.ai.ui.theme.LocalIslandTheme.current
     val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
+    val expandedPillShape = LocalExpandedPillShape.current
+    val isCurvedDrop = expandedPillShape == ExpandedPillShape.CURVED_DROP
 
     Column(
         modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
             modifier = modifier.fillMaxSize(),
             style = pillStyle,
             shape = cardShape,
+            overrideBorderColor = resolvedCurvedDropBorderColor(pillStyle, expandedPillShape),
             showActiveGlyphDot = true,
         )
             .pointerInput(Unit) {
@@ -501,7 +504,12 @@ fun QuickToolsDrawer(
                 )
             }
             .verticalScroll(scroll)
-            .padding(16.dp),
+            .padding(
+                start = if (isCurvedDrop) 24.dp else 16.dp,
+                end = if (isCurvedDrop) 24.dp else 16.dp,
+                top = 16.dp,
+                bottom = if (isCurvedDrop) 36.dp else 16.dp,
+            ),
     ) {
         // Top Punch-hole clearance spacer (36dp camera punch hole + 6dp safety margin)
         val topClearance = 42.dp

@@ -85,7 +85,40 @@ class IslandPreferencesUnitTest {
         assertEquals("Default preset must be Nothing Minimal", "Nothing Minimal", defaults.presetName)
         assertEquals("Default accent color must be Nothing Red", 0xFFD71920L, defaults.accentColorHex)
         assertFalse("Default camera cutout notch must be disabled", defaults.isCameraCutoutEnabled)
+        assertEquals(
+            "Default expanded pill shape must be STANDARD",
+            com.nothing.island.ai.ui.components.ExpandedPillShape.STANDARD,
+            defaults.expandedPillShape,
+        )
         assertTrue("Default autoHideInGames must be enabled", defaults.autoHideInGames)
+    }
+
+    @Test
+    fun test_expandedPillShapeDefaultsToStandardAndPersistsCurvedDrop() = testScope.runTest {
+        assertEquals(
+            com.nothing.island.ai.ui.components.ExpandedPillShape.STANDARD,
+            repository.preferencesFlow.first().expandedPillShape,
+        )
+        assertEquals(
+            com.nothing.island.ai.ui.components.ExpandedPillShape.STANDARD,
+            com.nothing.island.ai.ui.components.ExpandedPillShape.fromId("unknown_shape"),
+        )
+
+        repository.updateExpandedPillShape(com.nothing.island.ai.ui.components.ExpandedPillShape.CURVED_DROP)
+        assertEquals(
+            com.nothing.island.ai.ui.components.ExpandedPillShape.CURVED_DROP,
+            repository.livePreferences.value.expandedPillShape,
+        )
+        assertEquals(
+            com.nothing.island.ai.ui.components.ExpandedPillShape.CURVED_DROP,
+            repository.preferencesFlow.first().expandedPillShape,
+        )
+
+        repository.updateExpandedPillShape(com.nothing.island.ai.ui.components.ExpandedPillShape.STANDARD)
+        assertEquals(
+            com.nothing.island.ai.ui.components.ExpandedPillShape.STANDARD,
+            repository.preferencesFlow.first().expandedPillShape,
+        )
     }
 
     // -------------------------------------------------------------

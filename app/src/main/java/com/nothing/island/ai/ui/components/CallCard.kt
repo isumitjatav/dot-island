@@ -593,17 +593,28 @@ fun CallExpandedView(
     } else {
         39.dp
     }
-    val cardShape = com.nothing.island.ai.CutoutDetector.capsuleShape(
-        cutoutType = cutoutType,
-        bottomCornerRadiusDp = cornerRadius.value,
-        isExpanded = true,
-    )
+    val expandedPillShape = LocalExpandedPillShape.current
+    val isCurvedDrop = expandedPillShape == ExpandedPillShape.CURVED_DROP
+    val cardShape = if (isCurvedDrop) {
+        resolvedExpandedCardShape(
+            isCameraCutoutEnabled = false,
+            punchHoleCornerRadiusDp = cornerRadius.value,
+            cutoutType = cutoutType,
+        )
+    } else {
+        com.nothing.island.ai.CutoutDetector.capsuleShape(
+            cutoutType = cutoutType,
+            bottomCornerRadiusDp = cornerRadius.value,
+            isExpanded = true,
+        )
+    }
 
     Column(
         modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
             modifier = modifier.width(344.dp),
             style = pillStyle,
             shape = cardShape,
+            overrideBorderColor = resolvedCurvedDropBorderColor(pillStyle, expandedPillShape),
             showActiveGlyphDot = !isEnded && !isMissed,
         )
             .animateContentSize(
@@ -611,9 +622,9 @@ fun CallExpandedView(
             )
             .padding(
                 top = topClearance,
-                start = 14.dp,
-                end = 14.dp,
-                bottom = if (isEnded || !effectiveControlsExpanded) 12.dp else 14.dp
+                start = if (isCurvedDrop) 24.dp else 14.dp,
+                end = if (isCurvedDrop) 24.dp else 14.dp,
+                bottom = if (isCurvedDrop) 36.dp else if (isEnded || !effectiveControlsExpanded) 12.dp else 14.dp
             )
     ) {
         Row(
@@ -1551,6 +1562,7 @@ fun CallExpandedView(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = if (isCurvedDrop) 16.dp else 0.dp)
                             .height(44.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(declineRed)

@@ -203,9 +203,13 @@ fun MusicExpandedView(
     }
 
     val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
+    val expandedPillShape = com.nothing.island.ai.ui.components.LocalExpandedPillShape.current
+    val isCurvedDrop = expandedPillShape == com.nothing.island.ai.ui.components.ExpandedPillShape.CURVED_DROP
     val glowBorderOverride = if (trackState.isPlaying && preferences.glowIntensity > 0f && pillStyle.mode == com.nothing.island.ai.ui.theme.PillThemeMode.PITCH_BLACK) {
         accentColor.copy(alpha = 0.35f * preferences.glowIntensity)
-    } else null
+    } else {
+        com.nothing.island.ai.ui.components.resolvedCurvedDropBorderColor(pillStyle, expandedPillShape)
+    }
     Box(
         modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
             modifier = modifier.fillMaxSize(),
@@ -265,7 +269,12 @@ fun MusicExpandedView(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(
+                    start = if (isCurvedDrop) 24.dp else 14.dp,
+                    end = if (isCurvedDrop) 24.dp else 14.dp,
+                    top = 10.dp,
+                    bottom = if (isCurvedDrop) 38.dp else 10.dp,
+                ),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             // 1. Top Punch-hole clearance spacer (36dp camera punch hole + 6dp safety margin)
@@ -620,15 +629,16 @@ fun MusicExpandedView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = if (isCurvedDrop) 14.dp else 0.dp)
                     .padding(top = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(if (isCurvedDrop) 6.dp else 10.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // 10s Rewind Button (REQ-19)
                 if (showFastForwardControls) {
                     Box(
                         modifier = Modifier
-                            .width(44.dp)
+                            .width(if (isCurvedDrop) 38.dp else 44.dp)
                             .height(40.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(buttonBg)
@@ -679,7 +689,7 @@ fun MusicExpandedView(
                 // Previous button
                 Box(
                     modifier = Modifier
-                        .width(48.dp)
+                        .width(if (isCurvedDrop) 42.dp else 48.dp)
                         .height(44.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(buttonBg)
@@ -701,7 +711,7 @@ fun MusicExpandedView(
                 val canTogglePlayPause = !trackState.isHistorical || trackState.packageName.isNotBlank()
                 Box(
                     modifier = Modifier
-                        .width(68.dp)
+                        .width(if (isCurvedDrop) 62.dp else 68.dp)
                         .height(46.dp)
                         .clip(RoundedCornerShape(23.dp))
                         .background(playPauseBg)
@@ -722,7 +732,7 @@ fun MusicExpandedView(
                 // Next button
                 Box(
                     modifier = Modifier
-                        .width(48.dp)
+                        .width(if (isCurvedDrop) 42.dp else 48.dp)
                         .height(44.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(buttonBg)
@@ -744,7 +754,7 @@ fun MusicExpandedView(
                 if (showFastForwardControls) {
                     Box(
                         modifier = Modifier
-                            .width(44.dp)
+                            .width(if (isCurvedDrop) 38.dp else 44.dp)
                             .height(40.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(buttonBg)

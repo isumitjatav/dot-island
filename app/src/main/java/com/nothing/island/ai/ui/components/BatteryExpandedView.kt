@@ -110,36 +110,33 @@ fun BatteryExpandedView(
 
     val theme = com.nothing.island.ai.ui.theme.LocalIslandTheme.current
     val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
+    val expandedPillShape = LocalExpandedPillShape.current
+    val isCurvedDrop = expandedPillShape == ExpandedPillShape.CURVED_DROP
 
     Box(
         modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
             modifier = modifier.fillMaxSize(),
             style = pillStyle,
             shape = cardShape,
+            overrideBorderColor = resolvedCurvedDropBorderColor(pillStyle, expandedPillShape),
             showActiveGlyphDot = isCharging,
         )
             .drawWithContent {
                 drawContent()
                 if (isCharging && !preferences.reducedMotion) {
-                    val strokeWidthPx = 2.dp.toPx()
-                    val topRPx = if (isWaterdrop) 8.dp.toPx() else 28.dp.toPx()
-                    val botRPx = if (isWaterdrop) 20.dp.toPx() else 28.dp.toPx()
-                    val roundRectPath = Path().apply {
-                        addRoundRect(
-                            RoundRect(
-                                rect = Rect(
-                                    offset = Offset(strokeWidthPx / 2f, strokeWidthPx / 2f),
-                                    size = Size(size.width - strokeWidthPx, size.height - strokeWidthPx)
-                                ),
-                                topLeft = CornerRadius(topRPx, topRPx),
-                                topRight = CornerRadius(topRPx, topRPx),
-                                bottomLeft = CornerRadius(botRPx, botRPx),
-                                bottomRight = CornerRadius(botRPx, botRPx),
-                            )
-                        )
+                    val strokeWidthPx = if (isCurvedDrop) 1.5.dp.toPx() else 2.dp.toPx()
+                    val shapeOutline = cardShape.createOutline(size, layoutDirection, this)
+                    val perimeterPath = when (shapeOutline) {
+                        is androidx.compose.ui.graphics.Outline.Generic -> shapeOutline.path
+                        is androidx.compose.ui.graphics.Outline.Rounded -> Path().apply {
+                            addRoundRect(shapeOutline.roundRect)
+                        }
+                        is androidx.compose.ui.graphics.Outline.Rectangle -> Path().apply {
+                            addRect(shapeOutline.rect)
+                        }
                     }
                     val pathMeasure = PathMeasure()
-                    pathMeasure.setPath(roundRectPath, false)
+                    pathMeasure.setPath(perimeterPath, false)
                     val totalLength = pathMeasure.length
                     if (totalLength > 0f) {
                         val cometLength = totalLength * 0.22f
@@ -152,16 +149,18 @@ fun BatteryExpandedView(
                             pathMeasure.getSegment(start, totalLength, dst, true)
                             pathMeasure.getSegment(0f, end - totalLength, dst, true)
                         }
-                        // Soft glow aura underlayer
+                        if (!isCurvedDrop) {
+                            // Soft glow aura underlayer
+                            drawPath(
+                                path = dst,
+                                color = accentColor.copy(alpha = 0.35f),
+                                style = Stroke(width = strokeWidthPx * 2.2f, cap = StrokeCap.Round)
+                            )
+                        }
+                        // Crisp laser beam foreground hugging exact cardShape outline
                         drawPath(
                             path = dst,
-                            color = accentColor.copy(alpha = 0.35f),
-                            style = Stroke(width = strokeWidthPx * 2.2f, cap = StrokeCap.Round)
-                        )
-                        // Crisp laser beam foreground
-                        drawPath(
-                            path = dst,
-                            color = accentColor.copy(alpha = 0.90f),
+                            color = accentColor.copy(alpha = if (isCurvedDrop) 0.80f else 0.90f),
                             style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
                         )
                     }
@@ -201,7 +200,12 @@ fun BatteryExpandedView(
                     }
                 )
             }
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(
+                start = if (isCurvedDrop) 24.dp else 14.dp,
+                end = if (isCurvedDrop) 24.dp else 14.dp,
+                top = 8.dp,
+                bottom = if (isCurvedDrop) 38.dp else 8.dp,
+            )
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -222,17 +226,23 @@ fun BatteryExpandedView(
                     modifier = Modifier.weight(1f, fill = false)
                 ) {
                     Text(
-                        text = if (isCharging) "CHARGING INTELLIGENCE" else "BATTERY INTELLIGENCE",
+                        text = if (isCurvedDrop) {
+                            if (isCharging) "CHARGING" else "BATTERY"
+                        } else {
+                            if (isCharging) "CHARGING INTELLIGENCE" else "BATTERY INTELLIGENCE"
+                        },
                         color = pillStyle.textPrimary,
-                        fontSize = 11.5.sp,
+                        fontSize = if (isCurvedDrop) 11.sp else 11.5.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
+                        letterSpacing = if (isCurvedDrop) 0.5.sp else 1.sp,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
 
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(if (isCurvedDrop) 5.dp else 6.dp))
 
                     // Status Pill
                     val wattage = batteryState.wattageW
@@ -257,7 +267,7 @@ fun BatteryExpandedView(
                                     else -> NothingDarkGray
                                 }
                             )
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .padding(horizontal = if (isCurvedDrop) 5.dp else 6.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = statusText,
@@ -267,32 +277,36 @@ fun BatteryExpandedView(
                                 isCharging -> accentColor
                                 else -> NothingMutedText
                             },
-                            fontSize = 8.5.sp,
+                            fontSize = if (isCurvedDrop) 8.sp else 8.5.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false
                         )
                     }
                 }
 
+                Spacer(modifier = Modifier.width(if (isCurvedDrop) 6.dp else 8.dp))
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (isCurvedDrop) 4.dp else 6.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(NothingDarkGray)
                             .tactileClickable(hapticFeedback = true) { onSwipe(SwipeDirection.RIGHT) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = if (isCurvedDrop) 7.dp else 8.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = "ALERTS",
                             color = NothingWhite,
-                            fontSize = 10.5.sp,
+                            fontSize = if (isCurvedDrop) 10.sp else 10.5.sp,
                             fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
@@ -301,14 +315,16 @@ fun BatteryExpandedView(
                             .clip(RoundedCornerShape(8.dp))
                             .background(NothingDarkGray)
                             .tactileClickable(hapticFeedback = true) { onCollapse() }
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .padding(horizontal = if (isCurvedDrop) 8.dp else 10.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = "COLLAPSE",
                             color = NothingWhite,
-                            fontSize = 10.5.sp,
+                            fontSize = if (isCurvedDrop) 10.sp else 10.5.sp,
                             fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -390,10 +406,11 @@ fun BatteryExpandedView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = if (isCurvedDrop) 14.dp else 0.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF181818))
                     .border(1.dp, NothingBorder, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = if (isCurvedDrop) 6.dp else 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -442,7 +459,9 @@ private fun TelemetryMetricItem(
             fontSize = 8.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp
+            letterSpacing = 0.5.sp,
+            maxLines = 1,
+            softWrap = false
         )
         Spacer(modifier = Modifier.height(1.dp))
         Text(
@@ -451,7 +470,9 @@ private fun TelemetryMetricItem(
             fontSize = 11.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
