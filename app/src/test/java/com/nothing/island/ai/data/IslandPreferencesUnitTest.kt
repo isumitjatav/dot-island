@@ -90,6 +90,7 @@ class IslandPreferencesUnitTest {
             com.nothing.island.ai.ui.components.ExpandedPillShape.STANDARD,
             defaults.expandedPillShape,
         )
+        assertFalse("Default dotMatrixRippleEnabled must be disabled", defaults.dotMatrixRippleEnabled)
         assertTrue("Default autoHideInGames must be enabled", defaults.autoHideInGames)
     }
 
@@ -119,6 +120,18 @@ class IslandPreferencesUnitTest {
             com.nothing.island.ai.ui.components.ExpandedPillShape.STANDARD,
             repository.preferencesFlow.first().expandedPillShape,
         )
+    }
+
+    @Test
+    fun test_dotMatrixRippleDefaultsFalseAndPersists() = testScope.runTest {
+        assertFalse(repository.preferencesFlow.first().dotMatrixRippleEnabled)
+
+        repository.updateDotMatrixRippleEnabled(true)
+        assertTrue(repository.livePreferences.value.dotMatrixRippleEnabled)
+        assertTrue(repository.preferencesFlow.first().dotMatrixRippleEnabled)
+
+        repository.updateDotMatrixRippleEnabled(false)
+        assertFalse(repository.preferencesFlow.first().dotMatrixRippleEnabled)
     }
 
     // -------------------------------------------------------------

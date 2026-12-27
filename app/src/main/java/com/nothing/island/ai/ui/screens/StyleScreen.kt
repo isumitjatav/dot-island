@@ -840,6 +840,46 @@ fun StyleScreen(
                             }
                         }
 
+                        // 3C. Nothing-OS Dot-Matrix Expand Ripple Toggle
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .tactileClickable(pressedScale = 0.985f, hapticFeedback = true) {
+                                    coroutineScope.launch {
+                                        repository.updateDotMatrixRippleEnabled(!prefs.dotMatrixRippleEnabled)
+                                    }
+                                }
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Dot-Matrix Expand Ripple",
+                                    color = appTheme.textPrimary,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Radiates a subtle radial dot-matrix shimmer behind cards when expanding.",
+                                    color = appTheme.textSecondary,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 15.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            NothingSwitch(
+                                checked = prefs.dotMatrixRippleEnabled,
+                                onCheckedChange = { isChecked ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    coroutineScope.launch {
+                                        repository.updateDotMatrixRippleEnabled(isChecked)
+                                    }
+                                }
+                            )
+                        }
+
                         // 4. Reduced Motion Animation Toggle
                         Row(
                             modifier = Modifier

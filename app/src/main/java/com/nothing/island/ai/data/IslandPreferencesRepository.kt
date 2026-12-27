@@ -87,6 +87,7 @@ data class IslandPreferences(
     val appTheme: AppThemeMode = AppThemeMode.NOTHING_DARK,
     val pillTheme: PillThemeMode = PillThemeMode.PITCH_BLACK,
     val syncPillAccentWithAppTheme: Boolean = false,
+    val dotMatrixRippleEnabled: Boolean = false,
     val secureScreenEnabled: Boolean = false,
     val holidaySnowfallEnabled: Boolean = false,
     val holidaySantaHatEnabled: Boolean = false,
@@ -210,6 +211,7 @@ class IslandPreferencesRepository internal constructor(
         val APP_THEME = stringPreferencesKey("app_theme")
         val PILL_THEME = stringPreferencesKey("pill_theme")
         val SYNC_PILL_ACCENT_WITH_APP_THEME = booleanPreferencesKey("sync_pill_accent_with_app_theme")
+        val DOT_MATRIX_RIPPLE_ENABLED = booleanPreferencesKey("dot_matrix_ripple_enabled")
         val SECURE_SCREEN_ENABLED = booleanPreferencesKey("secure_screen_enabled")
         val HOLIDAY_SNOWFALL_ENABLED = booleanPreferencesKey("holiday_snowfall_enabled")
         val HOLIDAY_SANTA_HAT_ENABLED = booleanPreferencesKey("holiday_santa_hat_enabled")
@@ -569,6 +571,8 @@ class IslandPreferencesRepository internal constructor(
             pillTheme = PillThemeMode.fromId(preferences[PreferencesKeys.PILL_THEME]),
             syncPillAccentWithAppTheme = preferences[PreferencesKeys.SYNC_PILL_ACCENT_WITH_APP_THEME]
                 ?: HARDWARE_DEFAULTS.syncPillAccentWithAppTheme,
+            dotMatrixRippleEnabled = preferences[PreferencesKeys.DOT_MATRIX_RIPPLE_ENABLED]
+                ?: HARDWARE_DEFAULTS.dotMatrixRippleEnabled,
             secureScreenEnabled = preferences[PreferencesKeys.SECURE_SCREEN_ENABLED]
                 ?: HARDWARE_DEFAULTS.secureScreenEnabled,
             holidaySnowfallEnabled = preferences[PreferencesKeys.HOLIDAY_SNOWFALL_ENABLED]
@@ -619,6 +623,17 @@ class IslandPreferencesRepository internal constructor(
             }
         } catch (e: IOException) {
             Log.e(TAG, "Failed to persist expandedPillShape to DataStore", e)
+        }
+    }
+
+    suspend fun updateDotMatrixRippleEnabled(enabled: Boolean) {
+        _livePreferences.value = _livePreferences.value.copy(dotMatrixRippleEnabled = enabled)
+        try {
+            dataStore.edit { preferences ->
+                preferences[PreferencesKeys.DOT_MATRIX_RIPPLE_ENABLED] = enabled
+            }
+        } catch (e: IOException) {
+            Log.e(TAG, "Failed to persist dotMatrixRippleEnabled to DataStore", e)
         }
     }
 
@@ -844,6 +859,7 @@ class IslandPreferencesRepository internal constructor(
                 preferences[PreferencesKeys.AUTO_HIDE_IN_GAMES] = restored.autoHideInGames
                 preferences[PreferencesKeys.ALLOW_CALLS_IN_GAMES] = restored.allowCallsInGames
                 preferences[PreferencesKeys.ALLOW_PRIORITY_MESSAGES_IN_GAMES] = restored.allowPriorityMessagesInGames
+                preferences[PreferencesKeys.DOT_MATRIX_RIPPLE_ENABLED] = restored.dotMatrixRippleEnabled
                 preferences[PreferencesKeys.SECURE_SCREEN_ENABLED] = restored.secureScreenEnabled
                 preferences[BatteryPreferencesKeys.BATTERY_CHARGE_TARGET_ALERT] = payload.chargeTargetAlertPercent
                 preferences[BatteryPreferencesKeys.BATTERY_LOW_THRESHOLD] = payload.lowBatteryThreshold

@@ -785,9 +785,43 @@ fun IslandOverlayView(
         expandedOffsetXDp = preferences.expandedOffsetX,
     )
 
+    val dotMatrixRippleState = remember { com.nothing.island.ai.ui.theme.DotMatrixRippleState() }
+    val wasExpandedForRipple = remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(
+        isExpanded,
+        preferences.dotMatrixRippleEnabled,
+        preferences.reducedMotionEnabled,
+    ) {
+        val didJustExpand = isExpanded && !wasExpandedForRipple.value
+        wasExpandedForRipple.value = isExpanded
+        if (didJustExpand && preferences.dotMatrixRippleEnabled && !preferences.reducedMotionEnabled) {
+            dotMatrixRippleState.progress = 0f
+            dotMatrixRippleState.isActive = true
+            try {
+                val rippleAnim = Animatable(0f)
+                rippleAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = 500,
+                        easing = androidx.compose.animation.core.CubicBezierEasing(0.18f, 0.85f, 0.30f, 1f),
+                    ),
+                ) {
+                    dotMatrixRippleState.progress = value
+                }
+            } finally {
+                dotMatrixRippleState.isActive = false
+                dotMatrixRippleState.progress = 0f
+            }
+        } else if (!isExpanded || !preferences.dotMatrixRippleEnabled || preferences.reducedMotionEnabled) {
+            dotMatrixRippleState.isActive = false
+            dotMatrixRippleState.progress = 0f
+        }
+    }
+
     androidx.compose.runtime.CompositionLocalProvider(
         com.nothing.island.ai.ui.theme.LocalIslandTheme provides signatureTheme,
         com.nothing.island.ai.ui.theme.LocalResolvedPillStyle provides pillStyle,
+        com.nothing.island.ai.ui.theme.LocalDotMatrixRippleState provides dotMatrixRippleState,
         com.nothing.island.ai.ui.components.LocalExpandedNotchConfig provides expandedNotchConfig,
         com.nothing.island.ai.ui.components.LocalIslandCutoutType provides preferences.cutoutType,
         com.nothing.island.ai.ui.components.LocalExpandedPillShape provides preferences.expandedPillShape,

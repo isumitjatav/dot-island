@@ -2,6 +2,12 @@ package com.nothing.island.ai.ui.theme
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -400,18 +406,27 @@ object PillThemeResolver {
         )
     }
 
+    @Composable
     fun applySurface(
         modifier: Modifier,
         style: ResolvedPillStyle,
         shape: Shape,
         overrideBorderColor: Color? = null,
         showActiveGlyphDot: Boolean = false,
+        dotMatrixRippleState: DotMatrixRippleState? = LocalDotMatrixRippleState.current,
     ): Modifier = modifier.pillThemeSurface(
         style = style,
         shape = shape,
         overrideBorderColor = overrideBorderColor,
         showActiveGlyphDot = showActiveGlyphDot,
+        dotMatrixRippleState = dotMatrixRippleState,
     )
+}
+
+@Stable
+class DotMatrixRippleState {
+    var isActive by mutableStateOf(false)
+    var progress by mutableFloatStateOf(0f)
 }
 
 /**
@@ -425,6 +440,7 @@ fun Modifier.pillThemeSurface(
     shape: Shape,
     overrideBorderColor: Color? = null,
     showActiveGlyphDot: Boolean = false,
+    dotMatrixRippleState: DotMatrixRippleState? = null,
 ): Modifier = this
     .clip(shape)
     .background(style.backgroundColor)
@@ -470,6 +486,56 @@ fun Modifier.pillThemeSurface(
             }
         }
         drawContent()
+        if (dotMatrixRippleState != null && dotMatrixRippleState.isActive && size.height > 56.dp.toPx()) {
+            val p = dotMatrixRippleState.progress.coerceIn(0f, 1f)
+            val envelope = kotlin.math.sin(p * kotlin.math.PI).toFloat().coerceIn(0f, 1f)
+            if (envelope > 0.01f) {
+                val originX = size.width * 0.5f
+                val originY = 18.dp.toPx().coerceAtMost(size.height * 0.25f)
+                val maxRadius = kotlin.math.hypot((size.width * 0.55f).toDouble(), size.height.toDouble())
+                    .toFloat()
+                    .coerceAtLeast(1f)
+                val waveFront = p * maxRadius * 1.18f
+                val bandHalfWidth = (maxRadius * 0.30f).coerceAtLeast(1f)
+                val stepPx = 9.dp.toPx()
+                val baseDotRadius = 1.55.dp.toPx()
+                val pulseBoostRadius = 0.65.dp.toPx()
+                val maxAlpha = 0.45f
+                var y = stepPx * 0.5f
+                while (y < size.height) {
+                    val dy = (y - originY).toDouble()
+                    var x = stepPx * 0.5f
+                    while (x < size.width) {
+                        val dx = (x - originX).toDouble()
+                        val dist = kotlin.math.hypot(dx, dy).toFloat()
+                        val delta = kotlin.math.abs(dist - waveFront)
+                        if (delta < bandHalfWidth) {
+                            val linearWeight = 1f - (delta / bandHalfWidth)
+                            val weight = linearWeight * linearWeight
+                            val alpha = maxAlpha * weight * envelope
+                            if (alpha > 0.015f) {
+                                val dotColor = if (style.isLightSurface) {
+                                    Color(0xFF111113)
+                                } else {
+                                    androidx.compose.ui.graphics.lerp(
+                                        Color.White,
+                                        Color(0xFF00E5FF),
+                                        weight * 0.55f,
+                                    )
+                                }
+                                drawCircle(
+                                    color = dotColor.copy(alpha = alpha),
+                                    radius = baseDotRadius + pulseBoostRadius * weight,
+                                    center = Offset(x, y),
+                                )
+                            }
+                        }
+                        x += stepPx
+                    }
+                    y += stepPx
+                }
+            }
+        }
         if (style.hasGlyphIndicator && showActiveGlyphDot) {
             val dotRadius = 2.25.dp.toPx()
             val isCompact = size.height < 64.dp.toPx()
@@ -506,3 +572,4 @@ fun Modifier.pillThemeSurface(
 
 val LocalAppTheme = staticCompositionLocalOf { AppThemeMode.NOTHING_DARK }
 val LocalResolvedPillStyle = staticCompositionLocalOf { PillThemeResolver.DEFAULT }
+val LocalDotMatrixRippleState = staticCompositionLocalOf<DotMatrixRippleState?> { null }
