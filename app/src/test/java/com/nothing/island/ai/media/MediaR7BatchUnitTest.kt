@@ -360,4 +360,33 @@ class MediaR7BatchUnitTest {
         // Pure same-track loop should not spam IslandEventEngine auto-expansion
         assertFalse(MediaSessionTracker.shouldEmitMediaPlaybackEvent(endOfPass, resolvedLoop))
     }
+
+    @Test
+    fun testMediaSessionTracker_releaseResetsStaleRegistrationState() {
+        val mockContext = object : android.content.ContextWrapper(null) {
+            override fun getSystemService(name: String): Any? = null
+            override fun getPackageManager(): android.content.pm.PackageManager? = null
+        }
+        val engine = com.nothing.island.ai.engine.IslandEventEngine()
+        val scope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.test.StandardTestDispatcher(),
+        )
+        val tracker = MediaSessionTracker(
+            context = mockContext,
+            eventEngine = engine,
+            scope = scope,
+        )
+
+        tracker.setRegisteredForTesting(true)
+        assertTrue(tracker.isTrackingRegistered())
+
+        // Release must always reset isRegistered so subsequent rebinds succeed cleanly
+        tracker.release()
+        assertFalse(tracker.isTrackingRegistered())
+
+        // Safe when invoked again (including static companion helper)
+        tracker.release()
+        MediaSessionTracker.release()
+        assertFalse(tracker.isTrackingRegistered())
+    }
 }

@@ -390,7 +390,11 @@ class IslandStateRepository(
                 statusText = if (event.isVideoCall) "VIDEO CALL" else "VOICE CALL"
             )
             is IslandEvent.CallConnected -> PresentationDetails(
-                title = "ACTIVE CALL",
+                title = when {
+                    event.pendingVideoRequestState != null -> "VIDEO CALL REQUEST"
+                    event.isVideoCall -> "ACTIVE VIDEO CALL"
+                    else -> "ACTIVE CALL"
+                },
                 subtitle = event.callerDisplayName,
                 statusText = "${event.durationSeconds}s"
             )

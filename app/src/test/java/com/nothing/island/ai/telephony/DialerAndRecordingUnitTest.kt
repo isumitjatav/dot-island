@@ -91,39 +91,72 @@ class DialerAndRecordingUnitTest {
 
     @Test
     fun testCallRecordingAudioSourceFallback_selectsFirstWorkingOrFailsCleanly() {
-        // 1. VOICE_COMMUNICATION succeeds immediately
-        val primaryOk = CallRecordingSourceSelector.selectFirstWorkingSource { src ->
+        // 1. VOICE_CALL succeeds when OEM permits Default Dialer call capture
+        val voiceCallOk = CallRecordingSourceSelector.selectFirstWorkingSource { src ->
+            src.audioSource == MediaRecorder.AudioSource.VOICE_CALL
+        }
+        assertTrue(voiceCallOk.succeeded)
+        assertEquals("VOICE_CALL", voiceCallOk.selectedSource?.label)
+        assertEquals(listOf("VOICE_CALL"), voiceCallOk.attemptedSources)
+
+        // 2. VOICE_CALL blocked -> falls back to VOICE_COMMUNICATION
+        val commFallback = CallRecordingSourceSelector.selectFirstWorkingSource { src ->
             src.audioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION
         }
-        assertTrue(primaryOk.succeeded)
-        assertEquals("VOICE_COMMUNICATION", primaryOk.selectedSource?.label)
-        assertEquals(listOf("VOICE_COMMUNICATION"), primaryOk.attemptedSources)
+        assertTrue(commFallback.succeeded)
+        assertEquals("VOICE_COMMUNICATION", commFallback.selectedSource?.label)
+        assertEquals(listOf("VOICE_CALL", "VOICE_COMMUNICATION"), commFallback.attemptedSources)
 
-        // 2. VOICE_COMMUNICATION throws/blocked -> falls back to VOICE_RECOGNITION
+        // 3. VOICE_CALL + VOICE_COMMUNICATION blocked -> falls back to VOICE_RECOGNITION
         val recognitionFallback = CallRecordingSourceSelector.selectFirstWorkingSource { src ->
             when (src.audioSource) {
-                MediaRecorder.AudioSource.VOICE_COMMUNICATION -> error("OEM blocked VOICE_COMMUNICATION")
+                MediaRecorder.AudioSource.VOICE_CALL,
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION -> error("OEM blocked call uplink")
                 MediaRecorder.AudioSource.VOICE_RECOGNITION -> true
                 else -> false
             }
         }
         assertTrue(recognitionFallback.succeeded)
         assertEquals("VOICE_RECOGNITION", recognitionFallback.selectedSource?.label)
-        assertEquals(listOf("VOICE_COMMUNICATION", "VOICE_RECOGNITION"), recognitionFallback.attemptedSources)
+        assertEquals(
+            listOf("VOICE_CALL", "VOICE_COMMUNICATION", "VOICE_RECOGNITION"),
+            recognitionFallback.attemptedSources,
+        )
 
-        // 3. VOICE_COMMUNICATION + VOICE_RECOGNITION blocked -> falls back to MIC
+        // 4. Falls all the way back to MIC
         val micFallback = CallRecordingSourceSelector.selectFirstWorkingSource { src ->
             src.audioSource == MediaRecorder.AudioSource.MIC
         }
         assertTrue(micFallback.succeeded)
         assertEquals("MIC", micFallback.selectedSource?.label)
-        assertEquals(listOf("VOICE_COMMUNICATION", "VOICE_RECOGNITION", "MIC"), micFallback.attemptedSources)
+        assertEquals(
+            listOf("VOICE_CALL", "VOICE_COMMUNICATION", "VOICE_RECOGNITION", "MIC"),
+            micFallback.attemptedSources,
+        )
 
-        // 4. All blocked -> fails gracefully with diagnostic message
+        // 5. All blocked -> fails gracefully with diagnostic message
         val allBlocked = CallRecordingSourceSelector.selectFirstWorkingSource { false }
         assertFalse(allBlocked.succeeded)
         assertNull(allBlocked.selectedSource)
-        assertTrue(allBlocked.failureReason.orEmpty().contains("VOICE_COMMUNICATION -> VOICE_RECOGNITION -> MIC"))
+        assertTrue(
+            allBlocked.failureReason.orEmpty().contains("VOICE_CALL -> VOICE_COMMUNICATION -> VOICE_RECOGNITION -> MIC"),
+        )
+    }
+
+    @Test
+    fun testSilenceDetectionAndFallbackSelection_flagsZeroAmplitudeAfterWindow() {
+        assertFalse(CallRecordingSourceSelector.shouldFlagSilentCapture(durationMs = 800L, peakMaxAmplitude = 0))
+        assertTrue(CallRecordingSourceSelector.shouldFlagSilentCapture(durationMs = 1500L, peakMaxAmplitude = 0))
+        assertFalse(CallRecordingSourceSelector.shouldFlagSilentCapture(durationMs = 2000L, peakMaxAmplitude = 42))
+        assertTrue(CallRecordingSourceSelector.SILENT_CAPTURE_WARNING.contains("Speakerphone"))
+
+        val tried = mutableListOf("VOICE_CALL", "VOICE_COMMUNICATION")
+        val next = CallRecordingSourceSelector.findNextFallbackSource(tried)
+        assertEquals("VOICE_RECOGNITION", next?.label)
+        tried.add("VOICE_RECOGNITION")
+        assertEquals("MIC", CallRecordingSourceSelector.findNextFallbackSource(tried)?.label)
+        tried.add("MIC")
+        assertNull(CallRecordingSourceSelector.findNextFallbackSource(tried))
     }
 
     @Test
@@ -214,6 +247,12 @@ class DialerAndRecordingUnitTest {
                 durationMs = 4200L,
             )
 
+            val metaFile = java.io.File(java.io.File(tempRoot, "call_recordings"), "call_recordings_meta.properties")
+            val encryptedText = metaFile.readText(Charsets.UTF_8)
+            assertTrue("Metadata file must be encrypted with DI_ENC_V1 prefix", encryptedText.startsWith("DI_ENC_V1:"))
+            assertFalse("Metadata file must not store caller name in plaintext", encryptedText.contains("Anoop"))
+            assertFalse("Metadata file must not store phone number in plaintext", encryptedText.contains("9876543210"))
+
             val loaded = CallRecordingManager.loadPrivateMetadataMap(mockContext)
             assertTrue(loaded.containsKey(fileName))
             assertEquals("Anoop", loaded[fileName]?.callerName)
@@ -222,8 +261,27 @@ class DialerAndRecordingUnitTest {
 
             CallRecordingManager.removePrivateMetadata(mockContext, fileName)
             assertFalse(CallRecordingManager.loadPrivateMetadataMap(mockContext).containsKey(fileName))
+
+            // Legacy plaintext properties migrate cleanly to encrypted storage on read
+            metaFile.writeText(
+                "legacy_clip.m4a.caller=Legacy Caller\nlegacy_clip.m4a.phone=+15550100\nlegacy_clip.m4a.ts=1700000009999\nlegacy_clip.m4a.dur=3100\n",
+                Charsets.UTF_8,
+            )
+            val migrated = CallRecordingManager.loadPrivateMetadataMap(mockContext)
+            assertEquals("Legacy Caller", migrated["legacy_clip.m4a"]?.callerName)
+            assertEquals("+15550100", migrated["legacy_clip.m4a"]?.phoneNumber)
+            val rewrittenText = metaFile.readText(Charsets.UTF_8)
+            assertTrue("Legacy plaintext metadata must be migrated to DI_ENC_V1", rewrittenText.startsWith("DI_ENC_V1:"))
+            assertFalse(rewrittenText.contains("Legacy Caller"))
         } finally {
             tempRoot.deleteRecursively()
         }
+    }
+
+    @Test
+    fun testReleaseCleansPlaybackAndRecordingStateWithoutCrash() {
+        CallRecordingManager.release()
+        assertFalse(CallRecordingManager.state.value.isRecording)
+        assertEquals(RecordingPlaybackState(), CallRecordingManager.playbackState.value)
     }
 }

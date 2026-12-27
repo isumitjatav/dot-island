@@ -7,6 +7,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
@@ -17,6 +18,7 @@ import android.provider.MediaStore
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.nothing.island.ai.IslandOverlayService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,10 +29,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 import java.util.Locale
 import java.util.Properties
 import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 data class CallRecordingSource(
     val audioSource: Int,
@@ -77,11 +90,27 @@ data class RecordingPlaybackState(
  * Pure, JVM-testable audio source fallback & state transition engine for silent call recording.
  */
 object CallRecordingSourceSelector {
+    const val SILENCE_CHECK_WINDOW_MS = 1500L
+    const val SILENT_CAPTURE_WARNING =
+        "No audio captured — enable Speakerphone on Android 10+ devices"
+
     val CANDIDATE_SOURCES = listOf(
+        CallRecordingSource(MediaRecorder.AudioSource.VOICE_CALL, "VOICE_CALL"),
         CallRecordingSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION, "VOICE_COMMUNICATION"),
         CallRecordingSource(MediaRecorder.AudioSource.VOICE_RECOGNITION, "VOICE_RECOGNITION"),
         CallRecordingSource(MediaRecorder.AudioSource.MIC, "MIC"),
     )
+
+    fun findNextFallbackSource(
+        attemptedSources: Collection<String>,
+        sources: List<CallRecordingSource> = CANDIDATE_SOURCES,
+    ): CallRecordingSource? = sources.firstOrNull { it.label !in attemptedSources }
+
+    fun shouldFlagSilentCapture(
+        durationMs: Long,
+        peakMaxAmplitude: Int,
+        silenceWindowMs: Long = SILENCE_CHECK_WINDOW_MS,
+    ): Boolean = durationMs >= silenceWindowMs && peakMaxAmplitude <= 0
 
     fun selectFirstWorkingSource(
         sources: List<CallRecordingSource> = CANDIDATE_SOURCES,
@@ -160,6 +189,10 @@ object CallRecordingManager {
     private const val RELATIVE_RECORDINGS_DIR = "DotIslandRecordings"
     private const val PRIVATE_DIR_NAME = "call_recordings"
     private const val META_INDEX_FILENAME = "call_recordings_meta.properties"
+    private const val META_KEYSTORE_ALIAS = "dot_island_call_rec_meta_aes_v1"
+    private const val META_ENC_PREFIX = "DI_ENC_V1:"
+    private const val GCM_IV_LEN = 12
+    private const val GCM_TAG_BITS = 128
     private const val FILENAME_PREFIX = "DotIslandCall"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -178,6 +211,11 @@ object CallRecordingManager {
     private var activeMediaStoreUri: Uri? = null
     private var activePrivateFile: File? = null
     private var recordingStartedAtMs: Long = 0L
+    @Volatile
+    private var segmentStartedAtMs: Long = 0L
+    @Volatile
+    private var peakAmplitudeDuringRecording: Int = 0
+    private val attemptedSessionSources = mutableListOf<String>()
     private var activeCallerName: String = "Unknown"
     private var activePhoneNumber: String = ""
     private var activeFileDisplayName: String = ""
@@ -208,17 +246,60 @@ object CallRecordingManager {
             return false
         }
 
+        // Android 14–16 (targetSdk 36) silently zeros mic frames unless a MICROPHONE FGS is active.
+        IslandOverlayService.promoteMicrophoneForeground(appContext)
+        logAudioRoutingSnapshot(appContext)
+
         val nowMs = System.currentTimeMillis()
         val resolvedCaller = callerName?.trim()?.takeIf { it.isNotEmpty() } ?: "Unknown"
         val resolvedPhone = phoneNumber?.trim().orEmpty()
         val fileName = buildRecordingFileName(nowMs, resolvedCaller, resolvedPhone)
 
+        attemptedSessionSources.clear()
+        peakAmplitudeDuringRecording = 0
+        val result = startRecorderWithSources(appContext, CallRecordingSourceSelector.CANDIDATE_SOURCES, fileName)
+        attemptedSessionSources.addAll(result.attemptedSources)
+
+        if (!result.succeeded || result.selectedSource == null) {
+            IslandOverlayService.demoteMicrophoneForeground(appContext)
+            _state.value = CallRecordingSourceSelector.transitionFailed(
+                _state.value,
+                result.failureReason ?: "Device blocked call audio capture.",
+            )
+            Log.w(TAG, "Call recording failed to initialize any audio source (${result.attemptedSources.joinToString(" -> ")})")
+            return false
+        }
+
+        recordingStartedAtMs = nowMs
+        segmentStartedAtMs = nowMs
+        activeCallerName = resolvedCaller
+        activePhoneNumber = resolvedPhone
+        activeFileDisplayName = fileName
+        _state.value = CallRecordingSourceSelector.transitionStarted(
+            current = _state.value,
+            sourceLabel = result.selectedSource.label,
+            callerName = resolvedCaller,
+            phoneNumber = resolvedPhone,
+        )
+        startTicker(appContext)
+        Log.i(
+            TAG,
+            "Silent call recording started using ${result.selectedSource.label} (tried=${result.attemptedSources.joinToString(" -> ")}) -> $fileName",
+        )
+        return true
+    }
+
+    private fun startRecorderWithSources(
+        appContext: Context,
+        sources: List<CallRecordingSource>,
+        fileName: String,
+    ): AudioSourceAttemptResult {
         var pendingUri: Uri? = null
         var pendingPrivateFile: File? = null
         var preparedPfd: ParcelFileDescriptor? = null
         var startedRecorder: MediaRecorder? = null
 
-        val result = CallRecordingSourceSelector.selectFirstWorkingSource { source ->
+        val result = CallRecordingSourceSelector.selectFirstWorkingSource(sources) { source ->
             cleanupPendingHandles(appContext.contentResolver, pendingUri, pendingPrivateFile, preparedPfd, startedRecorder)
             pendingUri = null
             pendingPrivateFile = null
@@ -260,32 +341,87 @@ object CallRecordingManager {
             }
         }
 
-        if (!result.succeeded || startedRecorder == null || result.selectedSource == null) {
+        if (result.succeeded && startedRecorder != null) {
+            activeRecorder = startedRecorder
+            activeMediaStoreUri = pendingUri
+            activePrivateFile = pendingPrivateFile
+            activePfd = preparedPfd
+        } else {
             cleanupPendingHandles(appContext.contentResolver, pendingUri, pendingPrivateFile, preparedPfd, startedRecorder)
-            _state.value = CallRecordingSourceSelector.transitionFailed(
-                _state.value,
-                result.failureReason ?: "Device blocked call audio capture.",
-            )
-            return false
+        }
+        return result
+    }
+
+    @Synchronized
+    private fun attemptSilentFallbackLocked(appContext: Context) {
+        if (!_state.value.isRecording || activeRecorder == null) return
+        if (peakAmplitudeDuringRecording > 0) return
+
+        val remainingSources = CallRecordingSourceSelector.CANDIDATE_SOURCES.filter {
+            it.label !in attemptedSessionSources
+        }
+        val previousLabel = _state.value.activeSourceLabel ?: "UNKNOWN"
+        if (remainingSources.isEmpty()) {
+            if (_state.value.lastError == null) {
+                Log.w(TAG, "AudioSource $previousLabel captured silence (maxAmplitude=0); no fallback sources left.")
+                _state.value = _state.value.copy(lastError = CallRecordingSourceSelector.SILENT_CAPTURE_WARNING)
+            }
+            return
         }
 
-        activeRecorder = startedRecorder
-        activeMediaStoreUri = pendingUri
-        activePrivateFile = pendingPrivateFile
-        activePfd = preparedPfd
-        recordingStartedAtMs = nowMs
-        activeCallerName = resolvedCaller
-        activePhoneNumber = resolvedPhone
-        activeFileDisplayName = fileName
-        _state.value = CallRecordingSourceSelector.transitionStarted(
-            current = _state.value,
-            sourceLabel = result.selectedSource.label,
-            callerName = resolvedCaller,
-            phoneNumber = resolvedPhone,
-        )
-        startTicker()
-        Log.i(TAG, "Silent call recording started using ${result.selectedSource.label} -> $fileName")
-        return true
+        val oldRecorder = activeRecorder
+        val oldPfd = activePfd
+        val oldUri = activeMediaStoreUri
+        val oldFile = activePrivateFile
+        activeRecorder = null
+        activePfd = null
+        activeMediaStoreUri = null
+        activePrivateFile = null
+
+        runCatching { oldRecorder?.stop() }
+        runCatching { oldRecorder?.reset() }
+        runCatching { oldRecorder?.release() }
+        runCatching { oldPfd?.close() }
+        deleteQuietly(appContext.contentResolver, oldUri, oldFile)
+
+        val fallbackFileName = buildRecordingFileName(System.currentTimeMillis())
+        val fallbackResult = startRecorderWithSources(appContext, remainingSources, fallbackFileName)
+        attemptedSessionSources.addAll(fallbackResult.attemptedSources)
+
+        if (fallbackResult.succeeded && fallbackResult.selectedSource != null) {
+            activeFileDisplayName = fallbackFileName
+            segmentStartedAtMs = System.currentTimeMillis()
+            peakAmplitudeDuringRecording = 0
+            _state.value = _state.value.copy(
+                activeSourceLabel = fallbackResult.selectedSource.label,
+                lastError = null,
+            )
+            Log.w(
+                TAG,
+                "AudioSource $previousLabel captured silence (maxAmplitude=0); switched to ${fallbackResult.selectedSource.label}",
+            )
+        } else {
+            Log.w(
+                TAG,
+                "Fallback after silent $previousLabel failed (${fallbackResult.attemptedSources.joinToString(" -> ")})",
+            )
+            tickerJob?.cancel()
+            tickerJob = null
+            IslandOverlayService.demoteMicrophoneForeground(appContext)
+            _state.value = CallRecordingSourceSelector.transitionFailed(
+                _state.value,
+                CallRecordingSourceSelector.SILENT_CAPTURE_WARNING,
+            )
+        }
+    }
+
+    private fun logAudioRoutingSnapshot(context: Context) {
+        runCatching {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            @Suppress("DEPRECATION")
+            val speakerOn = am.isSpeakerphoneOn
+            Log.i(TAG, "Recording audio routing snapshot: mode=${am.mode}, speaker=$speakerOn, micMuted=${am.isMicrophoneMute}")
+        }
     }
 
     @Synchronized
@@ -299,18 +435,26 @@ object CallRecordingManager {
         val uri = activeMediaStoreUri
         val file = activePrivateFile
         val wasRecording = _state.value.isRecording || recorder != null
+        val usedSource = _state.value.activeSourceLabel
 
         activeRecorder = null
         activePfd = null
         activeMediaStoreUri = null
         activePrivateFile = null
+        IslandOverlayService.demoteMicrophoneForeground(appContext)
 
         if (!wasRecording) {
             _state.value = CallRecordingSourceSelector.transitionStopped(_state.value, null)
             return null
         }
 
-        val durationMs = (System.currentTimeMillis() - recordingStartedAtMs).coerceAtLeast(0L)
+        val sampleBeforeStop = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+        if (sampleBeforeStop > peakAmplitudeDuringRecording) {
+            peakAmplitudeDuringRecording = sampleBeforeStop
+        }
+
+        val totalDurationMs = (System.currentTimeMillis() - recordingStartedAtMs).coerceAtLeast(0L)
+        val segmentDurationMs = (System.currentTimeMillis() - segmentStartedAtMs).coerceAtLeast(0L)
         var stopFailed = false
         try {
             recorder?.stop()
@@ -323,12 +467,23 @@ object CallRecordingManager {
             runCatching { pfd?.close() }
         }
 
-        if (stopFailed || durationMs < 400L) {
+        if (stopFailed || totalDurationMs < 400L) {
             deleteQuietly(appContext.contentResolver, uri, file)
             _state.value = CallRecordingSourceSelector.transitionStopped(
                 _state.value,
                 savedClip = null,
-                error = if (stopFailed) "Recording ended cleanly without valid audio frames." else null,
+                error = if (stopFailed) "Recording stopped cleanly with no valid audio frames." else null,
+            )
+            return null
+        }
+
+        if (CallRecordingSourceSelector.shouldFlagSilentCapture(segmentDurationMs, peakAmplitudeDuringRecording)) {
+            deleteQuietly(appContext.contentResolver, uri, file)
+            Log.w(TAG, "Discarding silent call recording (durationMs=$totalDurationMs, maxAmplitude=0, source=$usedSource)")
+            _state.value = CallRecordingSourceSelector.transitionStopped(
+                _state.value,
+                savedClip = null,
+                error = CallRecordingSourceSelector.SILENT_CAPTURE_WARNING,
             )
             return null
         }
@@ -339,7 +494,7 @@ object CallRecordingManager {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     put(MediaStore.Audio.Media.IS_PENDING, 0)
                 }
-                put(MediaStore.Audio.Media.DURATION, durationMs)
+                put(MediaStore.Audio.Media.DURATION, totalDurationMs)
             }
             runCatching { appContext.contentResolver.update(uri, values, null, null) }
             fileSize = queryUriSize(appContext.contentResolver, uri)
@@ -362,7 +517,7 @@ object CallRecordingManager {
             displayName = activeFileDisplayName,
             callerName = activeCallerName,
             phoneNumber = activePhoneNumber,
-            durationMs = durationMs,
+            durationMs = totalDurationMs,
             createdAtMs = recordingStartedAtMs,
             fileSizeBytes = fileSize,
             contentUriString = uri?.toString(),
@@ -375,12 +530,15 @@ object CallRecordingManager {
                 callerName = activeCallerName,
                 phoneNumber = activePhoneNumber,
                 createdAtMs = recordingStartedAtMs,
-                durationMs = durationMs,
+                durationMs = totalDurationMs,
             )
         }
-        _state.value = CallRecordingSourceSelector.transitionStopped(_state.value, savedClip = clip)
+        _state.value = CallRecordingSourceSelector.transitionStopped(_state.value, savedClip = clip, error = null)
         refreshRecordings(appContext)
-        Log.i(TAG, "Silent call recording saved privately: ${clip.displayName} (${fileSize}B, ${durationMs}ms)")
+        Log.i(
+            TAG,
+            "Silent call recording saved privately: ${clip.displayName} (source=$usedSource, peakAmp=$peakAmplitudeDuringRecording, ${fileSize}B, ${totalDurationMs}ms)",
+        )
         return clip
     }
 
@@ -472,6 +630,7 @@ object CallRecordingManager {
         return results.sortedByDescending { it.createdAtMs }
     }
 
+    @Synchronized
     fun playRecording(context: Context, clip: CallRecordingClip) {
         val current = _playbackState.value
         if (current.playingClipId == clip.id && mediaPlayer != null) {
@@ -519,6 +678,7 @@ object CallRecordingManager {
         }
     }
 
+    @Synchronized
     fun stopPlayback() {
         playbackTickerJob?.cancel()
         playbackTickerJob = null
@@ -527,9 +687,28 @@ object CallRecordingManager {
                 mediaPlayer?.stop()
             }
         }
+        runCatching { mediaPlayer?.reset() }
         runCatching { mediaPlayer?.release() }
         mediaPlayer = null
         _playbackState.value = RecordingPlaybackState()
+    }
+
+    @Synchronized
+    fun release(context: Context? = null) {
+        if (context != null) {
+            runCatching { stopRecording(context) }
+        } else {
+            tickerJob?.cancel()
+            tickerJob = null
+            runCatching { activeRecorder?.reset() }
+            runCatching { activeRecorder?.release() }
+            activeRecorder = null
+            runCatching { activePfd?.close() }
+            activePfd = null
+            activeMediaStoreUri = null
+            activePrivateFile = null
+        }
+        stopPlayback()
     }
 
     fun deleteRecording(context: Context, clip: CallRecordingClip): Boolean {
@@ -582,13 +761,32 @@ object CallRecordingManager {
         return String.format(Locale.US, "%02d:%02d", totalSec / 60L, totalSec % 60L)
     }
 
-    private fun startTicker() {
+    private fun startTicker(appContext: Context) {
         tickerJob?.cancel()
         tickerJob = scope.launch {
+            var subTick = 0
             while (isActive && _state.value.isRecording) {
-                delay(1000L)
-                if (_state.value.isRecording) {
-                    _state.value = CallRecordingSourceSelector.transitionTick(_state.value)
+                delay(250L)
+                if (!_state.value.isRecording) break
+                val recorder = activeRecorder
+                if (recorder != null) {
+                    val sample = runCatching { recorder.maxAmplitude }.getOrDefault(0)
+                    if (sample > peakAmplitudeDuringRecording) {
+                        peakAmplitudeDuringRecording = sample
+                    }
+                    val segmentElapsedMs = System.currentTimeMillis() - segmentStartedAtMs
+                    if (segmentElapsedMs >= CallRecordingSourceSelector.SILENCE_CHECK_WINDOW_MS &&
+                        peakAmplitudeDuringRecording <= 0
+                    ) {
+                        attemptSilentFallbackLocked(appContext)
+                    }
+                }
+                subTick++
+                if (subTick >= 4) {
+                    subTick = 0
+                    if (_state.value.isRecording) {
+                        _state.value = CallRecordingSourceSelector.transitionTick(_state.value)
+                    }
                 }
             }
         }
@@ -702,6 +900,82 @@ object CallRecordingManager {
         return File(dir, META_INDEX_FILENAME)
     }
 
+    private fun resolveMetadataCipherKey(context: Context): SecretKey {
+        val keystoreKey = runCatching {
+            val ks = KeyStore.getInstance("AndroidKeyStore")
+            ks.load(null)
+            (ks.getKey(META_KEYSTORE_ALIAS, null) as? SecretKey) ?: run {
+                val spec = android.security.keystore.KeyGenParameterSpec.Builder(
+                    META_KEYSTORE_ALIAS,
+                    android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or
+                        android.security.keystore.KeyProperties.PURPOSE_DECRYPT,
+                )
+                    .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build()
+                val gen = KeyGenerator.getInstance(
+                    android.security.keystore.KeyProperties.KEY_ALGORITHM_AES,
+                    "AndroidKeyStore",
+                )
+                gen.init(spec)
+                gen.generateKey()
+            }
+        }.getOrNull()
+        if (keystoreKey != null) return keystoreKey
+
+        // Deterministic app-scoped fallback for non-Android JVM unit test environments
+        val seed = "${context.filesDir.absolutePath}::dot_island_call_rec_meta_v1".toByteArray(Charsets.UTF_8)
+        val digest = MessageDigest.getInstance("SHA-256").digest(seed)
+        return SecretKeySpec(digest, "AES")
+    }
+
+    private fun readMetadataPropertiesLocked(context: Context): Properties {
+        val metaFile = metadataFile(context)
+        val props = Properties()
+        if (!metaFile.exists()) return props
+
+        val rawText = runCatching { metaFile.readText(Charsets.UTF_8) }.getOrNull().orEmpty()
+        if (rawText.startsWith(META_ENC_PREFIX)) {
+            val encoded = rawText.removePrefix(META_ENC_PREFIX).trim()
+            val payload = Base64.getDecoder().decode(encoded)
+            if (payload.size <= GCM_IV_LEN) return props
+            val iv = payload.copyOfRange(0, GCM_IV_LEN)
+            val cipherText = payload.copyOfRange(GCM_IV_LEN, payload.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, resolveMetadataCipherKey(context), GCMParameterSpec(GCM_TAG_BITS, iv))
+            val plainBytes = cipher.doFinal(cipherText)
+            ByteArrayInputStream(plainBytes).use { props.load(it) }
+            return props
+        }
+
+        // Safe migration path for legacy plaintext .properties entries -> re-encrypt in-place
+        if (rawText.isNotBlank()) {
+            ByteArrayInputStream(rawText.toByteArray(Charsets.UTF_8)).use { props.load(it) }
+            writeMetadataPropertiesLocked(context, props)
+        }
+        return props
+    }
+
+    private fun writeMetadataPropertiesLocked(context: Context, props: Properties) {
+        val metaFile = metadataFile(context)
+        val plainOut = ByteArrayOutputStream()
+        props.store(plainOut, null)
+        val plainBytes = plainOut.toByteArray()
+
+        val key = resolveMetadataCipherKey(context)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        // Note: AndroidKeyStore forbids caller-supplied IV during ENCRYPT_MODE (auto-generates random IV)
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val iv = cipher.iv ?: ByteArray(GCM_IV_LEN).also { SecureRandom().nextBytes(it) }
+        val cipherText = cipher.doFinal(plainBytes)
+        val combined = ByteArray(iv.size + cipherText.size)
+        System.arraycopy(iv, 0, combined, 0, iv.size)
+        System.arraycopy(cipherText, 0, combined, iv.size, cipherText.size)
+        val serialized = META_ENC_PREFIX + Base64.getEncoder().encodeToString(combined)
+        metaFile.writeText(serialized, Charsets.UTF_8)
+    }
+
     @Synchronized
     internal fun savePrivateMetadata(
         context: Context,
@@ -712,16 +986,12 @@ object CallRecordingManager {
         durationMs: Long,
     ) {
         runCatching {
-            val metaFile = metadataFile(context)
-            val props = Properties()
-            if (metaFile.exists()) {
-                metaFile.inputStream().use { props.load(it) }
-            }
+            val props = readMetadataPropertiesLocked(context)
             props.setProperty("$fileName.caller", callerName)
             props.setProperty("$fileName.phone", phoneNumber)
             props.setProperty("$fileName.ts", createdAtMs.toString())
             props.setProperty("$fileName.dur", durationMs.toString())
-            metaFile.outputStream().use { props.store(it, null) }
+            writeMetadataPropertiesLocked(context, props)
         }
     }
 
@@ -730,14 +1000,13 @@ object CallRecordingManager {
         runCatching {
             val metaFile = metadataFile(context)
             if (!metaFile.exists()) return
-            val props = Properties()
-            metaFile.inputStream().use { props.load(it) }
+            val props = readMetadataPropertiesLocked(context)
             var changed = false
             listOf("caller", "phone", "ts", "dur").forEach { suffix ->
                 if (props.remove("$fileName.$suffix") != null) changed = true
             }
             if (changed) {
-                metaFile.outputStream().use { props.store(it, null) }
+                writeMetadataPropertiesLocked(context, props)
             }
         }
     }
@@ -747,8 +1016,7 @@ object CallRecordingManager {
         return runCatching {
             val metaFile = metadataFile(context)
             if (!metaFile.exists()) return emptyMap()
-            val props = Properties()
-            metaFile.inputStream().use { props.load(it) }
+            val props = readMetadataPropertiesLocked(context)
             val fileNames = props.stringPropertyNames()
                 .mapNotNull { key ->
                     val dotIdx = key.lastIndexOf('.')

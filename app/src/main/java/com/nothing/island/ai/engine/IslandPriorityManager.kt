@@ -1,6 +1,8 @@
 package com.nothing.island.ai.engine
 
+import android.app.Notification
 import android.util.Log
+import com.nothing.island.ai.notifications.LiveActivityKind
 import com.nothing.island.ai.notifications.NotificationActionBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -19,10 +21,12 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class IslandPriorityManager(
     private val scope: CoroutineScope,
-    private val onStateResolved: (resolvedEvent: IslandEvent?, priority: Int, presentationId: String) -> Unit
+    private val notificationCoalesceWindowMs: Long = DEFAULT_NOTIFICATION_COALESCE_WINDOW_MS,
+    private val onStateResolved: (resolvedEvent: IslandEvent?, priority: Int, presentationId: String) -> Unit,
 ) {
     companion object {
         private const val TAG = "IslandPriorityManager"
+        const val DEFAULT_NOTIFICATION_COALESCE_WINDOW_MS = 1_500L
     }
 
     private val mutex = Mutex()
@@ -40,6 +44,10 @@ class IslandPriorityManager(
         private set
 
     private var activeTimeoutJob: Job? = null
+    private var notificationCooldownJob: Job? = null
+
+    @Volatile
+    private var pendingCoalescedNotification: IslandEvent.NotificationPosted? = null
 
     // Background persistent states held while temporary higher-priority alerts are showing
     // Key: domain tag (e.g. "MEDIA", "CALL", "TIMER", "RECORDING")
@@ -80,6 +88,9 @@ class IslandPriorityManager(
                     }
                 }
                 is IslandEvent.UserDismissCurrent -> {
+                    notificationCooldownJob?.cancel()
+                    notificationCooldownJob = null
+                    pendingCoalescedNotification = null
                     dismissActivePresentation(reason = "UserDismissCurrent")
                     return@withLock
                 }
@@ -100,6 +111,9 @@ class IslandPriorityManager(
                 // Rule 1: Strictly Higher Priority -> Immediate Preemption
                 newPriority > currentPriority -> {
                     Log.i(TAG, "PREEMPTION: New event ${event.id} (P$newPriority) preempts current (P$currentPriority)")
+                    notificationCooldownJob?.cancel()
+                    notificationCooldownJob = null
+                    pendingCoalescedNotification = null
                     activateEventLocked(event)
                 }
 
@@ -157,9 +171,60 @@ class IslandPriorityManager(
                         return@withLock
                     }
 
+                    // Coalesce burst non-critical equal-priority notifications within cooldown window
+                    if (current is IslandEvent.NotificationPosted &&
+                        event is IslandEvent.NotificationPosted &&
+                        current.id != event.id &&
+                        !isCriticalForCoalescing(event) &&
+                        notificationCoalesceWindowMs > 0L &&
+                        notificationCooldownJob?.isActive == true
+                    ) {
+                        Log.d(TAG, "COALESCING: Debouncing non-critical notification ${event.id} during ${notificationCoalesceWindowMs}ms burst window")
+                        pendingCoalescedNotification = event
+                        return@withLock
+                    }
+
+                    if (isCriticalForCoalescing(event)) {
+                        notificationCooldownJob?.cancel()
+                        notificationCooldownJob = null
+                        pendingCoalescedNotification = null
+                    }
+
                     Log.d(TAG, "EQUAL PRIORITY: Replacing current presentation with new event ${event.id} (P$newPriority)")
                     activateEventLocked(event)
                 }
+            }
+        }
+    }
+
+    private fun isCriticalForCoalescing(event: IslandEvent): Boolean {
+        if (event.priority >= IslandPriority.SAFETY_ALERT) return true
+        if (event is IslandEvent.NotificationPosted) {
+            if (event.extractedOtpCode != null) return true
+            if (event.category == Notification.CATEGORY_CALL || event.category == Notification.CATEGORY_ALARM) return true
+            if (event.liveIsCountDown || event.liveActivityKind == LiveActivityKind.TIMER) return true
+        }
+        return false
+    }
+
+    private fun scheduleNotificationCooldownLocked() {
+        notificationCooldownJob?.cancel()
+        notificationCooldownJob = null
+        if (notificationCoalesceWindowMs <= 0L) return
+        notificationCooldownJob = scope.launch {
+            delay(notificationCoalesceWindowMs)
+            flushPendingCoalescedNotification()
+        }
+    }
+
+    private suspend fun flushPendingCoalescedNotification() {
+        mutex.withLock {
+            val queued = pendingCoalescedNotification
+            pendingCoalescedNotification = null
+            notificationCooldownJob = null
+            if (queued != null && activePriority <= queued.priority) {
+                Log.d(TAG, "COALESCING FLUSH: Activating coalesced notification ${queued.id}")
+                activateEventLocked(queued)
             }
         }
     }
@@ -174,6 +239,11 @@ class IslandPriorityManager(
         activeEvent = event
         activePriority = event.priority
         activePresentationId = presentationId
+
+        if (event is IslandEvent.NotificationPosted && !isCriticalForCoalescing(event)) {
+            pendingCoalescedNotification = null
+            scheduleNotificationCooldownLocked()
+        }
 
         // Schedule timeout for temporary events
         if (event.timeoutMs > 0L) {
@@ -262,6 +332,9 @@ class IslandPriorityManager(
     }
 
     private fun handleNotificationDismissed(event: IslandEvent.NotificationDismissed) {
+        if (pendingCoalescedNotification?.id == event.targetNotificationId) {
+            pendingCoalescedNotification = null
+        }
         // In Phase 3.3, actions remain registered in NotificationActionBridge for historical interactions
         val current = activeEvent
         if (current is IslandEvent.NotificationPosted && current.id == event.targetNotificationId) {
@@ -294,6 +367,9 @@ class IslandPriorityManager(
     fun reset() {
         activeTimeoutJob?.cancel()
         activeTimeoutJob = null
+        notificationCooldownJob?.cancel()
+        notificationCooldownJob = null
+        pendingCoalescedNotification = null
         backgroundFallbacks.clear()
         activeEvent = null
         activePriority = IslandPriority.IDLE_BASE

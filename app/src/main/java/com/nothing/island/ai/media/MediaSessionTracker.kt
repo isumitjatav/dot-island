@@ -108,6 +108,10 @@ class MediaSessionTracker(
             }
         }
 
+        fun release() {
+            instance?.release()
+        }
+
         private const val LAUNCH_TAG = "MediaAppLauncher"
         const val MEDIA_LAUNCH_FLAGS =
             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
@@ -226,7 +230,7 @@ class MediaSessionTracker(
     private val mediaSessionManager =
         context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
 
-    private val packageManager: PackageManager = context.packageManager
+    private val packageManager: PackageManager? = runCatching { context.packageManager }.getOrNull()
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val _currentTrack = MutableStateFlow(MediaTrackState.EMPTY)
@@ -324,13 +328,23 @@ class MediaSessionTracker(
             onActiveSessionsListChanged(controllers)
         }
 
+    @Volatile
     private var isRegistered = false
+
+    internal fun isTrackingRegistered(): Boolean = isRegistered
+
+    internal fun setRegisteredForTesting(registered: Boolean) {
+        isRegistered = registered
+    }
 
     /**
      * Initializes active session discovery using the NotificationListenerService component identity.
      */
     fun startTracking(listenerComponent: ComponentName) {
-        if (isRegistered || mediaSessionManager == null) return
+        if (mediaSessionManager == null) return
+        if (isRegistered) {
+            release()
+        }
         try {
             mediaSessionManager.addOnActiveSessionsChangedListener(
                 sessionsChangedListener,
@@ -342,8 +356,10 @@ class MediaSessionTracker(
             onActiveSessionsListChanged(initialSessions)
             Log.i(TAG, "MediaSessionTracker started successfully with component: $listenerComponent")
         } catch (e: SecurityException) {
+            isRegistered = false
             Log.w(TAG, "Missing notification listener permission to query MediaSessions", e)
         } catch (e: Exception) {
+            isRegistered = false
             Log.e(TAG, "Failed to start MediaSessionTracker", e)
         }
     }
@@ -458,8 +474,9 @@ class MediaSessionTracker(
         val canSkipPrev = (actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0L || canSeek
 
         val appName = try {
-            val appInfo = packageManager.getApplicationInfo(pkg, 0)
-            packageManager.getApplicationLabel(appInfo).toString()
+            packageManager?.let { pm ->
+                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            } ?: pkg.substringAfterLast('.').uppercase()
         } catch (e: Exception) {
             pkg.substringAfterLast('.').uppercase()
         }
@@ -775,16 +792,19 @@ class MediaSessionTracker(
     fun release() {
         try {
             cancelEndOfTrackRecheck()
-            activeController?.unregisterCallback(controllerCallback)
-            activeControllerCompat?.unregisterCallback(controllerCompatCallback)
+            runCatching { activeController?.unregisterCallback(controllerCallback) }
+            runCatching { activeControllerCompat?.unregisterCallback(controllerCompatCallback) }
+            runCatching { lastResumableController?.unregisterCallback(resumableDestroyCallback) }
             activeController = null
             activeControllerCompat = null
+            lastResumableController = null
             if (isRegistered && mediaSessionManager != null) {
                 mediaSessionManager.removeOnActiveSessionsChangedListener(sessionsChangedListener)
-                isRegistered = false
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to release MediaSessionTracker", e)
+        } finally {
+            isRegistered = false
         }
     }
 }

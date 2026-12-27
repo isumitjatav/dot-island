@@ -242,6 +242,9 @@ class NotificationEventEngineIntegrationUnitTest {
         testScheduler.advanceTimeBy(50L)
         assertEquals(alertA, priorityManager.activeEvent)
 
+        // Advance past equal-priority notification coalesce window before Alert B arrives
+        testScheduler.advanceTimeBy(IslandPriorityManager.DEFAULT_NOTIFICATION_COALESCE_WINDOW_MS)
+
         // 2. Alert B is posted, preempting Alert A
         val alertB = IslandEvent.NotificationPosted(
             id = "key_alert_b",

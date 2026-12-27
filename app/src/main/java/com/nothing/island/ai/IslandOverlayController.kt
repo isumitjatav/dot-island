@@ -684,6 +684,24 @@ class IslandOverlayController private constructor(private val appContext: Contex
                     is IslandEvent.IncomingCallRinging -> active.contactPhoto
                     else -> null
                 }
+                val liveTelecom = com.nothing.island.ai.telephony.CallController.telecomState.value
+                val activeCallEvent = priorityManager?.activeEvent as? IslandEvent.CallConnected
+                val matchesActive = activeCallEvent?.callId == callId
+                val liveVideoState = when {
+                    liveTelecom.callCount > 0 -> liveTelecom.videoState
+                    matchesActive -> activeCallEvent?.videoState ?: 0
+                    else -> 0
+                }
+                val liveIsVideo = when {
+                    liveTelecom.callCount > 0 -> liveTelecom.isVideoCall
+                    matchesActive -> activeCallEvent?.isVideoCall ?: false
+                    else -> false
+                }
+                val livePendingVideoReq = when {
+                    liveTelecom.callCount > 0 -> liveTelecom.pendingVideoRequestState
+                    matchesActive -> activeCallEvent?.pendingVideoRequestState
+                    else -> null
+                }
                 eventEngine.emit(
                     IslandEvent.CallConnected(
                         id = if (isDialing) "call_dialing_$callId" else "call_tick_$callId",
@@ -693,6 +711,11 @@ class IslandOverlayController private constructor(private val appContext: Contex
                         isDialing = isDialing,
                         connectedAtMs = if (isDialing) 0L else connectedAtMs,
                         contactPhoto = latestPhoto,
+                        isSpeakerOn = liveTelecom.isSpeakerOn,
+                        isMuted = liveTelecom.isMuted,
+                        videoState = liveVideoState,
+                        isVideoCall = liveIsVideo,
+                        pendingVideoRequestState = livePendingVideoReq,
                     )
                 )
             }
@@ -1318,12 +1341,15 @@ class IslandOverlayController private constructor(private val appContext: Contex
                                     val callId = ringing?.callId ?: "active_call"
                                     val caller = ringing?.callerDisplayName ?: "Call"
                                     val photo = ringing?.contactPhoto
+                                    val isVideo = ringing?.isVideoCall == true
                                     eventEngine.emit(
                                         IslandEvent.CallConnected(
                                             id = "call_connected_$callId",
                                             callId = callId,
                                             callerDisplayName = caller,
                                             contactPhoto = photo,
+                                            isVideoCall = isVideo,
+                                            videoState = if (isVideo) android.telecom.VideoProfile.STATE_BIDIRECTIONAL else android.telecom.VideoProfile.STATE_AUDIO_ONLY,
                                         )
                                     )
                                     startCallTicker(callId, caller, photo)
@@ -1745,12 +1771,15 @@ class IslandOverlayController private constructor(private val appContext: Contex
                                     val callId = ringing?.callId ?: "active_call"
                                     val caller = ringing?.callerDisplayName ?: "Call"
                                     val photo = ringing?.contactPhoto
+                                    val isVideo = ringing?.isVideoCall == true
                                     eventEngine.emit(
                                         IslandEvent.CallConnected(
                                             id = "call_connected_$callId",
                                             callId = callId,
                                             callerDisplayName = caller,
                                             contactPhoto = photo,
+                                            isVideoCall = isVideo,
+                                            videoState = if (isVideo) android.telecom.VideoProfile.STATE_BIDIRECTIONAL else android.telecom.VideoProfile.STATE_AUDIO_ONLY,
                                         )
                                     )
                                     startCallTicker(callId, caller, photo)

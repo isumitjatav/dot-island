@@ -2,6 +2,7 @@ package com.nothing.island.ai.telephony
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -323,17 +324,49 @@ object CallController {
         return IslandInCallService.instance?.requestVideoUpgrade(context) == true
     }
 
+    fun downgradeToVoiceCall(context: Context): Boolean {
+        return IslandInCallService.instance?.downgradeToVoiceCall(context) == true
+    }
+
+    fun toggleVideoCall(context: Context): Boolean {
+        return IslandInCallService.instance?.toggleVideoCall(context) == true
+    }
+
+    fun respondToVideoUpgradeRequest(accept: Boolean): Boolean {
+        return IslandInCallService.instance?.respondToVideoUpgradeRequest(accept) == true
+    }
+
     fun addCall(context: Context) {
-        val intent = Intent(context, com.nothing.island.ai.MainActivity::class.java).apply {
-            action = Intent.ACTION_VIEW
-            putExtra(com.nothing.island.ai.MainActivity.EXTRA_DESTINATION, com.nothing.island.ai.navigation.IslandDestination.Dialer.route)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        context.startActivity(intent)
-        // If primary call is active, hold it so user can dial second call
+        // Hold active call first (when not already holding) so user can place the second call cleanly
         IslandInCallService.instance?.primaryCall?.let {
             if (it.state == android.telecom.Call.STATE_ACTIVE) {
                 it.hold()
+            }
+        }
+        val mainIntent = Intent(context, com.nothing.island.ai.MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            putExtra(com.nothing.island.ai.MainActivity.EXTRA_DESTINATION, com.nothing.island.ai.navigation.IslandDestination.Dialer.route)
+            putExtra(com.nothing.island.ai.MainActivity.EXTRA_DIALER_TAB, 2)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val launchedMain = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val options = ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
+                    )
+                    .toBundle()
+                context.startActivity(mainIntent, options)
+            } else {
+                context.startActivity(mainIntent)
+            }
+        }.isSuccess
+        if (!launchedMain) {
+            runCatching {
+                val dialIntent = Intent(Intent.ACTION_DIAL).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                context.startActivity(dialIntent)
             }
         }
     }

@@ -134,7 +134,10 @@ sealed interface IslandEvent {
                         callerDisplayName == o.callerDisplayName &&
                         durationSeconds == o.durationSeconds &&
                         isDialing == o.isDialing &&
-                        connectedAtMs == o.connectedAtMs
+                        connectedAtMs == o.connectedAtMs &&
+                        videoState == o.videoState &&
+                        isVideoCall == o.isVideoCall &&
+                        pendingVideoRequestState == o.pendingVideoRequestState
             }
             is CallEnded -> {
                 val o = other as CallEnded
@@ -343,7 +346,10 @@ sealed interface IslandEvent {
         val connectedAtMs: Long = 0L,
         val contactPhoto: android.graphics.Bitmap? = null,
         val isSpeakerOn: Boolean = false,
-        val isMuted: Boolean = false
+        val isMuted: Boolean = false,
+        val videoState: Int = 0,
+        val isVideoCall: Boolean = false,
+        val pendingVideoRequestState: Int? = null,
     ) : IslandEvent
 
     data class CallEnded(

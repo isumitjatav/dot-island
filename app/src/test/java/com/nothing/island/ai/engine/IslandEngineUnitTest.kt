@@ -237,7 +237,9 @@ class IslandEngineUnitTest {
         assertEquals("notif_A", priorityManager.activeEvent?.id)
         assertEquals("Bank OTP", stateRepository.state.value.title)
 
-        // Equal priority notification arrives -> deterministically updates presentation
+        // Equal priority notification arrives after coalesce window -> deterministically updates presentation
+        testScheduler.advanceTimeBy(IslandPriorityManager.DEFAULT_NOTIFICATION_COALESCE_WINDOW_MS + 1L)
+        testScheduler.runCurrent()
         val notifB = IslandEvent.NotificationPosted(
             id = "notif_B",
             packageName = "com.slack",
@@ -660,5 +662,71 @@ class IslandEngineUnitTest {
         assertEquals("call_zero_sub", collected[0].id)
 
         job.cancel()
+    }
+
+    @Test
+    fun test23_nonCriticalNotificationBurstCoalescing_andCriticalBypass() = testScope.runTest {
+        var resolvedCount = 0
+        val manager = IslandPriorityManager(
+            scope = testScope,
+            onStateResolved = { _, _, _ -> resolvedCount++ },
+            notificationCoalesceWindowMs = 1_600L,
+        )
+
+        val n1 = IslandEvent.NotificationPosted(id = "burst_1", packageName = "com.whatsapp", title = "Msg 1", text = "One")
+        val n2 = IslandEvent.NotificationPosted(id = "burst_2", packageName = "com.whatsapp", title = "Msg 2", text = "Two")
+        val n3 = IslandEvent.NotificationPosted(id = "burst_3", packageName = "com.slack", title = "Msg 3", text = "Three")
+
+        manager.processEvent(n1)
+        assertEquals(1, resolvedCount)
+        assertEquals("burst_1", manager.activeEvent?.id)
+
+        // Rapid burst within 1.6s window must coalesce instead of flickering the pill repeatedly
+        testScheduler.advanceTimeBy(250L)
+        manager.processEvent(n2)
+        testScheduler.advanceTimeBy(350L)
+        manager.processEvent(n3)
+        assertEquals(1, resolvedCount)
+        assertEquals("burst_1", manager.activeEvent?.id)
+
+        // Cooldown expires -> latest coalesced notification flushes once
+        testScheduler.advanceTimeBy(1_000L)
+        testScheduler.runCurrent()
+        assertEquals(2, resolvedCount)
+        assertEquals("burst_3", manager.activeEvent?.id)
+
+        // Critical OTP bypasses cooldown immediately
+        testScheduler.advanceTimeBy(200L)
+        val otp = IslandEvent.NotificationPosted(
+            id = "otp_1",
+            packageName = "com.google.android.apps.messaging",
+            title = "Bank OTP",
+            text = "Use 482910",
+            extractedOtpCode = "482910",
+        )
+        manager.processEvent(otp)
+        assertEquals(3, resolvedCount)
+        assertEquals("otp_1", manager.activeEvent?.id)
+
+        // Critical Timer bypasses cooldown immediately
+        val timer = IslandEvent.NotificationPosted(
+            id = "timer_1",
+            packageName = "com.google.android.deskclock",
+            title = "Timer",
+            text = "00:30",
+            liveActivityKind = com.nothing.island.ai.notifications.LiveActivityKind.TIMER,
+            liveIsCountDown = true,
+        )
+        manager.processEvent(timer)
+        assertEquals(4, resolvedCount)
+        assertEquals("timer_1", manager.activeEvent?.id)
+
+        // Critical Call bypasses everything immediately
+        val call = IslandEvent.IncomingCallRinging(id = "call_bypass", callId = "c_bypass", callerDisplayName = "Mom")
+        manager.processEvent(call)
+        assertEquals(5, resolvedCount)
+        assertEquals("call_bypass", manager.activeEvent?.id)
+
+        manager.reset()
     }
 }

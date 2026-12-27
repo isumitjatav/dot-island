@@ -577,11 +577,17 @@ fun IslandOverlayView(
                 val baseCutoutOffset = if (preferences.isCameraCutoutEnabled || preferences.cutoutType == CutoutType.WATERDROP) 42 else 0
                 val mascotRowBoost = if (preferences.mascotEnabled && activeEvent !is IslandEvent.CallEnded && activeEvent !is IslandEvent.MissedCall) 14 else 0
                 val waitingBoost = if (telecomState.hasIncomingWaitingCall && activeEvent !is IslandEvent.CallEnded && activeEvent !is IslandEvent.MissedCall) 52 else 0
+                val hasVideoReqBanner = (telecomState.hasVideoUpgradeRequest ||
+                    ((activeEvent as? IslandEvent.CallConnected)?.pendingVideoRequestState?.let {
+                        com.nothing.island.ai.telephony.InCallTelecomState.isVideoProfileState(it)
+                    } == true)) && activeEvent !is IslandEvent.CallEnded && activeEvent !is IslandEvent.MissedCall
+                val videoReqBoost = if (hasVideoReqBanner) 52 else 0
+                val recErrorBoost = if (callPrefs.callRecordingOptIn && !recordingState.lastError.isNullOrBlank()) 28 else 0
                 val desiredCallHeight = when {
                     activeEvent is IslandEvent.MissedCall -> 94 + baseCutoutOffset
-                    activeEvent is IslandEvent.CallEnded || !callControlsExpanded -> 78 + baseCutoutOffset + mascotRowBoost + waitingBoost
-                    callNumpadExpanded -> 418 + baseCutoutOffset + mascotRowBoost + waitingBoost
-                    else -> 228 + baseCutoutOffset + mascotRowBoost + waitingBoost
+                    activeEvent is IslandEvent.CallEnded || !callControlsExpanded -> 78 + baseCutoutOffset + mascotRowBoost + waitingBoost + videoReqBoost
+                    callNumpadExpanded -> 418 + baseCutoutOffset + mascotRowBoost + waitingBoost + videoReqBoost + recErrorBoost
+                    else -> 228 + baseCutoutOffset + mascotRowBoost + waitingBoost + videoReqBoost + recErrorBoost
                 }
                 targetWidth = 344.dp
                 targetHeight = desiredCallHeight.dp
@@ -619,13 +625,14 @@ fun IslandOverlayView(
     } else {
         val isWaterdrop = preferences.cutoutType == CutoutType.WATERDROP
         val compactH = if (isWaterdrop) maxOf(preferences.compactHeightDp, 40f) else preferences.compactHeightDp
+        val isCallRecordingActive = recordingState.isRecording || isRecording
         when {
             isDualPill -> {
                 targetWidth = if (isWaterdrop) 236.dp else 220.dp
                 targetHeight = compactH.dp
                 targetCornerRadius = (compactH / 2f).dp
             }
-            isCallActive -> {
+            isCallActive || isCallRecordingActive -> {
                 targetWidth = if (isWaterdrop) 216.dp else 200.dp
                 targetHeight = compactH.dp
                 targetCornerRadius = (compactH / 2f).dp
@@ -1041,15 +1048,35 @@ fun IslandOverlayView(
                             isCharging = batteryState.isCharging
                         )
 
+                        val isCallRecordingActive = recordingState.isRecording || isRecording
+
                         if (isCallActive) {
                             // R9: telephony capsule with breathing red accent
-                            CallCompactView(
-                                event = activeEvent!!,
-                                onTap = onExpandCall,
-                                onEndCall = onDeclineCall,
-                                showEndButton = callPrefs.doubleIncomingCallActions,
-                                isSpeakerOn = isSpeakerOn,
-                                onToggleSpeaker = onToggleSpeaker,
+                            val connectedEvent = activeEvent as? IslandEvent.CallConnected
+                            androidx.compose.runtime.key(
+                                activeEvent?.id,
+                                telecomState.videoState,
+                                telecomState.pendingVideoRequestState,
+                                connectedEvent?.videoState,
+                                connectedEvent?.pendingVideoRequestState,
+                            ) {
+                                CallCompactView(
+                                    event = activeEvent!!,
+                                    onTap = onExpandCall,
+                                    onEndCall = onDeclineCall,
+                                    showEndButton = callPrefs.doubleIncomingCallActions,
+                                    isSpeakerOn = isSpeakerOn,
+                                    onToggleSpeaker = onToggleSpeaker,
+                                    isVideoCallOverride = telecomState.isVideoCall,
+                                    hasVideoUpgradeRequestOverride = telecomState.hasVideoUpgradeRequest,
+                                    isRecording = isCallRecordingActive,
+                                    recordingElapsedSeconds = recordingState.elapsedSeconds,
+                                )
+                            }
+                        } else if (isCallRecordingActive) {
+                            com.nothing.island.ai.ui.components.StandaloneRecordingCompactPill(
+                                elapsedSeconds = recordingState.elapsedSeconds,
+                                onTap = handleSmartCompactTap,
                             )
                         } else if (isEarbudEvent) {
                             // Compact centered Bluetooth headphones pill; never toggles an expanded blank container
@@ -1533,7 +1560,7 @@ fun IslandOverlayView(
                                 com.nothing.island.ai.telephony.CallController.mergeCalls()
                             },
                             onRequestVideo = {
-                                com.nothing.island.ai.telephony.CallController.requestVideoUpgrade(context)
+                                com.nothing.island.ai.telephony.CallController.toggleVideoCall(context)
                             },
                             onExpandFullScreen = {
                                 val intent = android.content.Intent(context, com.nothing.island.ai.telephony.ActiveCallActivity::class.java).apply {
@@ -1542,7 +1569,9 @@ fun IslandOverlayView(
                                 context.startActivity(intent)
                             },
                             hasSecondCall = telecomState.hasSecondCall,
+                            canSwap = telecomState.canSwap,
                             canMerge = telecomState.canMerge,
+                            isConference = telecomState.isConference,
                             canVideoCall = telecomState.canVideoCall,
                             controlsExpanded = callControlsExpanded,
                             onToggleControlsExpanded = {
@@ -1567,6 +1596,11 @@ fun IslandOverlayView(
                             },
                             onDeclineWaitingCall = {
                                 com.nothing.island.ai.telephony.IslandInCallService.instance?.declineWaitingCall()
+                            },
+                            isVideoCallOverride = telecomState.isVideoCall,
+                            hasVideoUpgradeRequestOverride = telecomState.hasVideoUpgradeRequest,
+                            onRespondVideoUpgrade = { accept ->
+                                com.nothing.island.ai.telephony.CallController.respondToVideoUpgradeRequest(accept)
                             },
                             modifier = Modifier.fillMaxSize()
                         )

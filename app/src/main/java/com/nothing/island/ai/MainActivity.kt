@@ -75,10 +75,12 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_DESTINATION = "extra_destination"
         const val EXTRA_DIAL_NUMBER = "extra_dial_number"
+        const val EXTRA_DIALER_TAB = "extra_dialer_tab"
     }
 
     private val pendingDestinationState = mutableStateOf<IslandDestination>(IslandDestination.Home)
     private val pendingDialNumberState = mutableStateOf<String?>(null)
+    private val pendingDialerTabState = mutableStateOf<Int?>(null)
 
     private val hasOverlayPermissionState = mutableStateOf(false)
     private val isServiceRunningState = mutableStateOf(false)
@@ -348,8 +350,10 @@ class MainActivity : ComponentActivity() {
                                     is IslandDestination.Dialer -> {
                                         PhoneDialerScreen(
                                             initialNumber = pendingDialNumberState.value,
+                                            initialTab = pendingDialerTabState.value,
                                             onNavigateBack = {
                                                 pendingDialNumberState.value = null
+                                                pendingDialerTabState.value = null
                                                 currentDestination.value = IslandDestination.Home
                                             }
                                         )
@@ -479,8 +483,10 @@ class MainActivity : ComponentActivity() {
         val destRoute = intent?.getStringExtra(EXTRA_DESTINATION)
         if (destRoute == IslandDestination.Dialer.route) {
             val num = intent.getStringExtra(EXTRA_DIAL_NUMBER)
+            val tabExtra = intent.getIntExtra(EXTRA_DIALER_TAB, -1)
             pendingDestinationState.value = IslandDestination.Dialer
             pendingDialNumberState.value = num
+            pendingDialerTabState.value = if (tabExtra in 0..2) tabExtra else null
         }
 
         val previewModeExtra = intent?.getStringExtra("set_preview_mode")

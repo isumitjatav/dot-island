@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -249,6 +250,7 @@ private data class ContactDetailsTarget(
 @Composable
 fun PhoneDialerScreen(
     initialNumber: String? = null,
+    initialTab: Int? = null,
     onNavigateBack: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -257,10 +259,11 @@ fun PhoneDialerScreen(
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val hasActiveCalls by com.nothing.island.ai.telephony.IslandInCallService.hasActiveCallsFlow.collectAsState()
 
-    // 0: Recents (default unless launched with pre-filled number), 1: Contacts, 2: Keypad
-    var selectedTab by remember(initialNumber) {
-        mutableIntStateOf(if (!initialNumber.isNullOrBlank()) 2 else 0)
+    // 0: Recents (default unless launched with pre-filled number or tab), 1: Contacts, 2: Keypad
+    var selectedTab by remember(initialNumber, initialTab) {
+        mutableIntStateOf(initialTab ?: if (!initialNumber.isNullOrBlank()) 2 else 0)
     }
     var typedNumber by remember(initialNumber) { mutableStateOf(initialNumber.orEmpty()) }
     var recentsFilter by remember { mutableStateOf(CallLogFilter.ALL) }
@@ -361,6 +364,40 @@ fun PhoneDialerScreen(
             .padding(horizontal = 18.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (hasActiveCalls) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(NothingSuccess.copy(alpha = 0.16f))
+                    .border(1.dp, NothingSuccess.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                    .clickable {
+                        val callIntent = Intent(context, com.nothing.island.ai.telephony.ActiveCallActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        }
+                        runCatching { context.startActivity(callIntent) }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "CALL IN PROGRESS",
+                    color = NothingSuccess,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.SansSerif,
+                )
+                Text(
+                    text = "RETURN TO CALL",
+                    color = appTheme.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.SansSerif,
+                )
+            }
+        }
         // Segmented Header Bar
         Row(
             modifier = Modifier

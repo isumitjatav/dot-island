@@ -1,5 +1,6 @@
 package com.nothing.island.ai
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -32,9 +34,15 @@ class IslandOverlayService : Service() {
         const val ACTION_START = "com.nothing.island.ai.ACTION_START"
         const val ACTION_STOP = "com.nothing.island.ai.ACTION_STOP"
         const val ACTION_TOGGLE = "com.nothing.island.ai.ACTION_TOGGLE"
+        const val ACTION_START_MIC_FOREGROUND = "com.nothing.island.ai.ACTION_START_MIC_FOREGROUND"
+        const val ACTION_STOP_MIC_FOREGROUND = "com.nothing.island.ai.ACTION_STOP_MIC_FOREGROUND"
 
         @Volatile
         var isRunning: Boolean = false
+            private set
+
+        @Volatile
+        var instance: IslandOverlayService? = null
             private set
 
         fun startService(context: Context) {
@@ -54,13 +62,55 @@ class IslandOverlayService : Service() {
             }
             context.startService(intent)
         }
+
+        fun promoteMicrophoneForeground(context: Context) {
+            val appCtx = context.applicationContext ?: context
+            if (ContextCompat.checkSelfPermission(appCtx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                return
+            }
+            val live = instance
+            if (live != null) {
+                live.startAsForeground(includeMicrophone = true)
+                return
+            }
+            runCatching {
+                val intent = Intent(appCtx, IslandOverlayService::class.java).apply {
+                    action = ACTION_START_MIC_FOREGROUND
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    appCtx.startForegroundService(intent)
+                } else {
+                    appCtx.startService(intent)
+                }
+            }.onFailure {
+                Log.w(TAG, "Unable to promote microphone foreground service: ${it.message}")
+            }
+        }
+
+        fun demoteMicrophoneForeground(context: Context) {
+            val appCtx = context.applicationContext ?: context
+            val live = instance
+            if (live != null) {
+                live.demoteFromMicrophoneForeground()
+                return
+            }
+            runCatching {
+                val intent = Intent(appCtx, IslandOverlayService::class.java).apply {
+                    action = ACTION_STOP_MIC_FOREGROUND
+                }
+                appCtx.startService(intent)
+            }
+        }
     }
 
     private var controller: IslandOverlayController? = null
     private var screenReceiver: BroadcastReceiver? = null
+    @Volatile
+    private var micOnlyForeground: Boolean = false
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         Log.i(TAG, "IslandOverlayService created.")
         createNotificationChannel()
         controller = IslandOverlayController.getInstance(this)
@@ -81,7 +131,17 @@ class IslandOverlayService : Service() {
             ACTION_TOGGLE -> {
                 controller?.toggleExpand()
             }
+            ACTION_START_MIC_FOREGROUND -> {
+                if (!isRunning) {
+                    micOnlyForeground = true
+                }
+                startAsForeground(includeMicrophone = true)
+            }
+            ACTION_STOP_MIC_FOREGROUND -> {
+                demoteFromMicrophoneForeground()
+            }
             ACTION_START -> {
+                micOnlyForeground = false
                 startAsForeground()
                 controller?.setUserPaused(false)
                 com.nothing.island.ai.notifications.IslandNotificationListenerService.requestRebindIfNecessary(this)
@@ -105,20 +165,45 @@ class IslandOverlayService : Service() {
         return START_STICKY
     }
 
-    private fun startAsForeground() {
-        val notification = buildServiceNotification()
+    private fun demoteFromMicrophoneForeground() {
+        if (micOnlyForeground && !isRunning) {
+            micOnlyForeground = false
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        } else {
+            startAsForeground(includeMicrophone = false)
+        }
+    }
+
+    private fun startAsForeground(includeMicrophone: Boolean = false) {
+        val hasMicPerm = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        val useMicType = includeMicrophone && hasMicPerm
+        val notification = buildServiceNotification(isRecordingCall = useMicType)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) { // Android 14+ / API 34+
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
+            val serviceType = if (useMicType) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            } else {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
+            }
+            try {
+                startForeground(NOTIFICATION_ID, notification, serviceType)
+            } catch (se: SecurityException) {
+                Log.w(TAG, "startForeground with microphone type rejected (${se.message}); falling back to specialUse")
+                startForeground(
+                    NOTIFICATION_ID,
+                    buildServiceNotification(isRecordingCall = false),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                )
+            }
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
     }
 
-    private fun buildServiceNotification(): Notification {
+    private fun buildServiceNotification(isRecordingCall: Boolean = false): Notification {
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -141,7 +226,7 @@ class IslandOverlayService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Dot Island")
-            .setContentText("Punch-hole overlay engine active")
+            .setContentText(if (isRecordingCall) "Recording call audio locally" else "Punch-hole overlay engine active")
             .setSmallIcon(android.R.drawable.sym_def_app_icon)
             .setOngoing(true)
             .setContentIntent(pendingIntent)
@@ -195,7 +280,11 @@ class IslandOverlayService : Service() {
 
     override fun onDestroy() {
         Log.i(TAG, "IslandOverlayService being destroyed.")
+        if (instance === this) {
+            instance = null
+        }
         isRunning = false
+        micOnlyForeground = false
 
         screenReceiver?.let {
             try {

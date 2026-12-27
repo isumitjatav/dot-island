@@ -164,13 +164,27 @@ fun CallCompactView(
     showEndButton: Boolean = true,
     isSpeakerOn: Boolean = false,
     onToggleSpeaker: (() -> Unit)? = null,
+    isVideoCallOverride: Boolean = false,
+    hasVideoUpgradeRequestOverride: Boolean = false,
+    isRecording: Boolean = false,
+    recordingElapsedSeconds: Long = 0L,
     modifier: Modifier = Modifier,
 ) {
     val isRinging = event is IslandEvent.IncomingCallRinging
     val isMissed = event is IslandEvent.MissedCall
     val missedEvent = event as? IslandEvent.MissedCall
-    val isDialing = (event as? IslandEvent.CallConnected)?.isDialing == true
-    val durationSeconds = (event as? IslandEvent.CallConnected)?.durationSeconds ?: 0L
+    val connectedEvent = event as? IslandEvent.CallConnected
+    val isDialing = connectedEvent?.isDialing == true
+    val durationSeconds = connectedEvent?.durationSeconds ?: 0L
+    val isVideoCall = isVideoCallOverride || when (event) {
+        is IslandEvent.IncomingCallRinging -> event.isVideoCall
+        is IslandEvent.CallConnected -> event.isVideoCall || com.nothing.island.ai.telephony.InCallTelecomState.isVideoProfileState(event.videoState)
+        else -> false
+    }
+    val hasVideoRequest = hasVideoUpgradeRequestOverride ||
+        (connectedEvent?.pendingVideoRequestState?.let {
+            com.nothing.island.ai.telephony.InCallTelecomState.isVideoProfileState(it)
+        } == true)
     val contactPhoto: android.graphics.Bitmap? = when (event) {
         is IslandEvent.IncomingCallRinging -> event.contactPhoto
         is IslandEvent.CallConnected -> event.contactPhoto
@@ -256,29 +270,45 @@ fun CallCompactView(
                         modifier = Modifier
                             .requiredSize(24.dp)
                             .clip(CircleShape)
-                            .border(1.dp, Color(0x40FFFFFF), CircleShape)
+                            .border(1.dp, if (isVideoCall || hasVideoRequest) greenCallColor else Color(0x40FFFFFF), CircleShape)
                     )
                 } else {
                     Icon(
-                        imageVector = if (isMissed) Icons.AutoMirrored.Rounded.CallMissed else Icons.Rounded.Call,
-                        contentDescription = if (isMissed) "Missed Call" else "Call",
-                        tint = if (isMissed) Color(0xFFD71921) else greenCallColor,
+                        imageVector = when {
+                            isMissed -> Icons.AutoMirrored.Rounded.CallMissed
+                            isVideoCall || hasVideoRequest -> Icons.Rounded.Videocam
+                            else -> Icons.Rounded.Call
+                        },
+                        contentDescription = when {
+                            isMissed -> "Missed Call"
+                            hasVideoRequest -> "Video Request"
+                            isVideoCall -> "Video Call"
+                            else -> "Call"
+                        },
+                        tint = when {
+                            isMissed -> Color(0xFFD71921)
+                            hasVideoRequest -> Color(0xFFFFC107)
+                            else -> greenCallColor
+                        },
                         modifier = Modifier.requiredSize(15.dp)
                     )
                 }
                 Text(
                     text = when {
                         isMissed -> "MISSED"
-                        isRinging -> if ((event as? IslandEvent.IncomingCallRinging)?.isVideoCall == true) "VIDEO" else "CALL"
+                        isRinging -> if (isVideoCall) "VIDEO" else "CALL"
+                        hasVideoRequest -> "VID REQ"
                         isDialing -> "CALLING..."
+                        isVideoCall -> "${formatCallDuration(durationSeconds)} •V"
                         else -> formatCallDuration(durationSeconds)
                     },
                     color = when {
                         isMissed -> Color(0xFFD71921)
+                        hasVideoRequest -> Color(0xFFFFC107)
                         isDialing -> greenCallColor.copy(alpha = dialPulseAlpha)
                         else -> greenCallColor
                     },
-                    fontSize = if (isDialing || isMissed) 10.sp else 12.sp,
+                    fontSize = if (isDialing || isMissed || hasVideoRequest || isVideoCall) 10.sp else 12.sp,
                     lineHeight = 16.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
@@ -291,7 +321,7 @@ fun CallCompactView(
             // Center camera clearance dead-zone
             Spacer(modifier = Modifier.width(if (isWaterdrop) 52.dp else 40.dp))
 
-            // Right of camera cutout: Caller name for missed call, else animated green voice waveform bars
+            // Right of camera cutout: Caller name for missed call, recording indicator when recording, else waveform bars
             if (missedEvent != null) {
                 Text(
                     text = missedEvent.callerDisplayName,
@@ -305,6 +335,31 @@ fun CallCompactView(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+            } else if (isRecording) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFF1744).copy(alpha = dialPulseAlpha))
+                    )
+                    Text(
+                        text = formatCallDuration(recordingElapsedSeconds),
+                        color = Color(0xFFFF5252),
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             } else {
                 Row(
                     modifier = Modifier
@@ -324,6 +379,83 @@ fun CallCompactView(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun StandaloneRecordingCompactPill(
+    elapsedSeconds: Long,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pulse = rememberInfiniteTransition(label = "standaloneRecPulse")
+    val dotAlpha by pulse.animateFloat(
+        initialValue = 0.4f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "standaloneRecDotAlpha"
+    )
+    val theme = com.nothing.island.ai.ui.theme.LocalIslandTheme.current
+    val pillStyle = com.nothing.island.ai.ui.theme.LocalResolvedPillStyle.current
+    val cutoutType = com.nothing.island.ai.ui.components.LocalIslandCutoutType.current
+    val isWaterdrop = cutoutType == com.nothing.island.ai.CutoutType.WATERDROP
+    val compactShape = com.nothing.island.ai.ui.components.resolvedCompactCapsuleShape(
+        bottomCornerRadiusDp = if (isWaterdrop) 20f else 18f,
+        cutoutType = cutoutType,
+    )
+
+    Box(
+        modifier = com.nothing.island.ai.ui.theme.PillThemeResolver.applySurface(
+            modifier = modifier
+                .width(if (isWaterdrop) 216.dp else 200.dp)
+                .height(if (isWaterdrop) 40.dp else 36.dp),
+            style = pillStyle,
+            shape = compactShape,
+            showActiveGlyphDot = false,
+        )
+            .clickable(onClick = onTap)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFF1744).copy(alpha = dotAlpha))
+                )
+                Text(
+                    text = "REC",
+                    color = Color(0xFFFF5252),
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            Spacer(modifier = Modifier.width(if (isWaterdrop) 52.dp else 40.dp))
+            Text(
+                text = formatCallDuration(elapsedSeconds),
+                color = theme.textColorPrimary,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -361,7 +493,9 @@ fun CallExpandedView(
     onRequestVideo: (() -> Unit)? = null,
     onExpandFullScreen: (() -> Unit)? = null,
     hasSecondCall: Boolean = false,
+    canSwap: Boolean = false,
     canMerge: Boolean = false,
+    isConference: Boolean = false,
     canVideoCall: Boolean = false,
     controlsExpanded: Boolean? = null,
     onToggleControlsExpanded: (() -> Unit)? = null,
@@ -382,12 +516,25 @@ fun CallExpandedView(
     hasBluetoothRoute: Boolean = false,
     audioRoute: Int = android.telecom.CallAudioState.ROUTE_EARPIECE,
     onSelectAudioRoute: ((Int) -> Unit)? = null,
+    isVideoCallOverride: Boolean = false,
+    hasVideoUpgradeRequestOverride: Boolean = false,
+    onRespondVideoUpgrade: ((Boolean) -> Unit)? = null,
 ) {
     val isRinging = event is IslandEvent.IncomingCallRinging
     val isEnded = event is IslandEvent.CallEnded
     val isMissed = event is IslandEvent.MissedCall
     val missedEvent = event as? IslandEvent.MissedCall
-    val isDialing = (event as? IslandEvent.CallConnected)?.isDialing == true
+    val connectedEvent = event as? IslandEvent.CallConnected
+    val isDialing = connectedEvent?.isDialing == true
+    val effectiveIsVideoCall = isVideoCallOverride || when (event) {
+        is IslandEvent.IncomingCallRinging -> event.isVideoCall
+        is IslandEvent.CallConnected -> event.isVideoCall || com.nothing.island.ai.telephony.InCallTelecomState.isVideoProfileState(event.videoState)
+        else -> false
+    }
+    val effectiveHasVideoRequest = !isEnded && !isMissed && (hasVideoUpgradeRequestOverride ||
+        (connectedEvent?.pendingVideoRequestState?.let {
+            com.nothing.island.ai.telephony.InCallTelecomState.isVideoProfileState(it)
+        } == true))
     val caller = when (event) {
         is IslandEvent.IncomingCallRinging -> event.callerDisplayName
         is IslandEvent.CallConnected -> event.callerDisplayName
@@ -519,7 +666,7 @@ fun CallExpandedView(
                     when {
                         isRinging -> {
                             Text(
-                                text = if ((event as? IslandEvent.IncomingCallRinging)?.isVideoCall == true) "Incoming Video" else "Incoming Call",
+                                text = if (effectiveIsVideoCall) "Incoming Video" else "Incoming Call",
                                 color = theme.textColorSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp,
@@ -624,6 +771,33 @@ fun CallExpandedView(
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 softWrap = false
+                            )
+                        }
+                    }
+
+                    if (effectiveIsVideoCall && !isEnded && !isMissed && !isRinging) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0x2822C55E))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Videocam,
+                                contentDescription = "Video Call",
+                                tint = greenCallColor,
+                                modifier = Modifier.size(10.dp),
+                            )
+                            Text(
+                                text = "VIDEO",
+                                color = greenCallColor,
+                                fontSize = 9.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
@@ -865,6 +1039,97 @@ fun CallExpandedView(
             }
         }
 
+        // Incoming mid-call Video Upgrade Request Banner
+        AnimatedVisibility(
+            visible = effectiveHasVideoRequest,
+            enter = expandVertically(spring(dampingRatio = 0.8f, stiffness = 420f)) + fadeIn(tween(150)),
+            exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 480f)) + fadeOut(tween(110))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF1A1A1E))
+                    .border(1.dp, Color(0x5522C55E), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Videocam,
+                        contentDescription = "Video Request",
+                        tint = answerGreen,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "VIDEO CALL REQUEST",
+                            color = answerGreen,
+                            fontSize = 9.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Remote party requested video",
+                            color = Color.White,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .requiredSize(30.dp)
+                            .clip(CircleShape)
+                            .background(declineRed)
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onRespondVideoUpgrade?.invoke(false)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Decline Video Request",
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .requiredSize(30.dp)
+                            .clip(CircleShape)
+                            .background(answerGreen)
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onRespondVideoUpgrade?.invoke(true)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Videocam,
+                            contentDescription = "Accept Video Request",
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         // Inline Call-Waiting Strip when a 2nd incoming call arrives during an active call
         AnimatedVisibility(
             visible = hasWaitingCall && !isEnded && !isMissed,
@@ -1074,22 +1339,24 @@ fun CallExpandedView(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        val addCallLabel = if (hasSecondCall) "SWAP" else "ADD CALL"
-                        val addCallIcon = if (hasSecondCall) Icons.Rounded.SwapCalls else Icons.Rounded.PersonAdd
+                        val showSwapControl = hasSecondCall || canSwap
+                        val addCallLabel = if (showSwapControl) "SWAP" else "ADD CALL"
+                        val addCallIcon = if (showSwapControl) Icons.Rounded.SwapCalls else Icons.Rounded.PersonAdd
                         InCallDotMatrixPill(
                             label = addCallLabel,
                             icon = addCallIcon,
-                            isActive = hasSecondCall,
+                            isActive = showSwapControl,
                             accentColor = declineRed,
                             surfaceColor = controlSurface,
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                if (hasSecondCall) onSwapCalls?.invoke() else onAddCall?.invoke()
+                                if (showSwapControl) onSwapCalls?.invoke() else onAddCall?.invoke()
                             },
                             modifier = Modifier.weight(1f)
                         )
-                        val holdLabel = if (canMerge && hasSecondCall) "MERGE" else if (isOnHold) "RESUME" else "HOLD"
-                        val holdIcon = if (canMerge && hasSecondCall) Icons.Rounded.CallMerge else if (isOnHold) Icons.Rounded.PlayArrow else Icons.Rounded.Pause
+                        val showMergeControl = canMerge && (hasSecondCall || isConference)
+                        val holdLabel = if (showMergeControl) "MERGE" else if (isOnHold) "RESUME" else "HOLD"
+                        val holdIcon = if (showMergeControl) Icons.Rounded.CallMerge else if (isOnHold) Icons.Rounded.PlayArrow else Icons.Rounded.Pause
                         InCallDotMatrixPill(
                             label = holdLabel,
                             icon = holdIcon,
@@ -1098,11 +1365,12 @@ fun CallExpandedView(
                             surfaceColor = controlSurface,
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                if (canMerge && hasSecondCall) onMergeCalls?.invoke() else onToggleHold?.invoke()
+                                if (showMergeControl) onMergeCalls?.invoke() else onToggleHold?.invoke()
                             },
                             modifier = Modifier.weight(1f)
                         )
-                        if (showRecordControl && !canVideoCall) {
+                        val showVideoOption = canVideoCall || effectiveIsVideoCall || effectiveHasVideoRequest
+                        if (showRecordControl && !showVideoOption) {
                             InCallDotMatrixPill(
                                 label = if (isRecording) "REC ${formatCallDuration(recordingElapsedSeconds)}" else "RECORD",
                                 icon = Icons.Rounded.FiberManualRecord,
@@ -1117,10 +1385,10 @@ fun CallExpandedView(
                             )
                         } else {
                             InCallDotMatrixPill(
-                                label = "VIDEO",
+                                label = if (effectiveIsVideoCall) "VOICE" else "VIDEO",
                                 icon = Icons.Rounded.Videocam,
-                                isActive = false,
-                                accentColor = declineRed,
+                                isActive = effectiveIsVideoCall || effectiveHasVideoRequest,
+                                accentColor = if (effectiveIsVideoCall) greenCallColor else declineRed,
                                 surfaceColor = controlSurface,
                                 onClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)

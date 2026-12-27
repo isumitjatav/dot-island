@@ -243,6 +243,7 @@ class IslandNotificationListenerService : NotificationListenerService() {
         registerTelephonyCallStateMonitor()
 
         try {
+            com.nothing.island.ai.media.MediaSessionTracker.release()
             IslandOverlayController.getInstance(applicationContext)
                 .startMediaTracking(ComponentName(this, IslandNotificationListenerService::class.java))
         } catch (e: Exception) {
@@ -407,7 +408,9 @@ class IslandNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         Log.i(TAG, "IslandNotificationListenerService disconnected.")
+        com.nothing.island.ai.media.MediaSessionTracker.release()
         cleanupListenerState()
+        requestRebindIfNecessary(applicationContext)
         // Restore system heads-up notifications only when no Dot Island overlay host remains active
         try {
             SystemHeadsUpController(applicationContext).restoreSystemHeadsUpIfNoHostActive(
@@ -608,6 +611,8 @@ class IslandNotificationListenerService : NotificationListenerService() {
                                     isDialing = true,
                                     connectedAtMs = 0L,
                                     contactPhoto = callPhoto,
+                                    videoState = if (callInfo.isVideoCall) android.telecom.VideoProfile.STATE_BIDIRECTIONAL else android.telecom.VideoProfile.STATE_AUDIO_ONLY,
+                                    isVideoCall = callInfo.isVideoCall,
                                 )
                             )
                             controller.startCallTicker(
@@ -632,7 +637,8 @@ class IslandNotificationListenerService : NotificationListenerService() {
                         val active = controller.priorityManager?.activeEvent as? IslandEvent.CallConnected
                         val wasDialing = active?.isDialing == true
                         val connectedAtChanged = active != null && callInfo.connectedAtMs > 0L && active.connectedAtMs != callInfo.connectedAtMs
-                        val isAlreadyConnected = active != null && !wasDialing && !connectedAtChanged
+                        val videoChanged = active != null && active.isVideoCall != callInfo.isVideoCall
+                        val isAlreadyConnected = active != null && !wasDialing && !connectedAtChanged && !videoChanged
                         if (!isAlreadyConnected) {
                             val initialDurationSeconds = CallNotificationParser.computeCallDurationSeconds(
                                 isDialing = false,
@@ -648,6 +654,8 @@ class IslandNotificationListenerService : NotificationListenerService() {
                                     isDialing = false,
                                     connectedAtMs = callInfo.connectedAtMs,
                                     contactPhoto = callPhoto,
+                                    videoState = if (callInfo.isVideoCall) android.telecom.VideoProfile.STATE_BIDIRECTIONAL else android.telecom.VideoProfile.STATE_AUDIO_ONLY,
+                                    isVideoCall = callInfo.isVideoCall,
                                 )
                             )
                             if (callPrefs.autoExpandCall) {
